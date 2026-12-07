@@ -21,6 +21,7 @@ class SyncWorker(
 
     override suspend fun doWork(): Result {
         val repo = (applicationContext as FamilyRoseApp).repository
+        repo.refreshWeatherIfNeeded(force = false)
         val ok = repo.syncNow()
         return if (ok) Result.success() else Result.retry()
     }
@@ -45,7 +46,7 @@ class SyncWorker(
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
-            val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+            val req = PeriodicWorkRequestBuilder<SyncWorker>(2, TimeUnit.HOURS)
                 .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(context)

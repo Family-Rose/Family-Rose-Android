@@ -6,12 +6,29 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [TaskEntity::class, SyncQueueEntity::class],
-    version = 1,
+    entities = [
+        TaskEntity::class,
+        PrayerLogEntity::class,
+        WorshipDayModeEntity::class,
+        QadaBankEntity::class,
+        FastingLogEntity::class,
+        ChellehEntity::class,
+        ChellehItemEntity::class,
+        ChellehLogEntity::class,
+        DisciplineRowEntity::class,
+        DisciplineLogEntity::class,
+        PersonalEventEntity::class,
+        SyncQueueEntity::class
+    ],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
+    abstract fun prayerDao(): PrayerDao
+    abstract fun chellehDao(): ChellehDao
+    abstract fun disciplineDao(): DisciplineDao
+    abstract fun personalEventDao(): PersonalEventDao
     abstract fun syncQueueDao(): SyncQueueDao
 
     companion object {
@@ -24,7 +41,10 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "family_rose_offline.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

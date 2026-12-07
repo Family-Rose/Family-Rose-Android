@@ -2,16 +2,12 @@ package ir.familyrose.app.ui
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -19,48 +15,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,23 +30,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import ir.familyrose.app.FamilyRoseApp
-import ir.familyrose.app.data.local.TaskEntity
 import ir.familyrose.app.service.CalendarStatusService
 import ir.familyrose.app.util.PersianDateUtil
 import kotlinx.coroutines.launch
-
-private val CharcoalBg = Color(0xFF121316)
-private val CharcoalCard = Color(0xFF181A1F)
-private val BorderSubtle = Color(0xFF2B2E36)
-private val DustyRose = Color(0xFFD88C9A)
-private val TextPrimary = Color(0xFFF3F4F6)
-private val TextMuted = Color(0xFF9CA3AF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -98,15 +51,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    background = CharcoalBg,
-                    surface = CharcoalCard,
-                    primary = DustyRose,
-                    onBackground = TextPrimary,
-                    onSurface = TextPrimary
+                    background = AppColors.Bg,
+                    surface = AppColors.Card,
+                    primary = AppColors.Rose,
+                    onBackground = AppColors.Text,
+                    onSurface = AppColors.Text
                 )
             ) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    FamilyRoseScreen(app = app)
+                    FamilyRoseRootScreen(app = app)
                 }
             }
         }
@@ -121,31 +74,44 @@ private fun hasNotifPermission(context: Context): Boolean {
 }
 
 @Composable
-private fun FamilyRoseScreen(app: FamilyRoseApp) {
+private fun FamilyRoseRootScreen(app: FamilyRoseApp) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = app.repository
+    val todayIso = remember { PersianDateUtil.todayIso() }
 
     val session by app.sessionPrefs.sessionFlow.collectAsState()
     val tasks by repo.observeTasks().collectAsState(initial = emptyList())
+    val prayerLogs by repo.observePrayers(todayIso).collectAsState(initial = emptyList())
+    val dayMode by repo.observeDayMode(todayIso).collectAsState(initial = null)
+    val qadaBank by repo.observeQadaBank().collectAsState(initial = emptyList())
+    val fasting by repo.observeFasting(todayIso).collectAsState(initial = null)
+    val chellehs by repo.observeChellehs().collectAsState(initial = emptyList())
+    val chellehItems by repo.observeChellehItems().collectAsState(initial = emptyList())
+    val chellehLogs by repo.observeChellehLogs(todayIso).collectAsState(initial = emptyList())
+    val discRows by repo.observeDisciplineRows().collectAsState(initial = emptyList())
+    val discLogs by repo.observeDisciplineLogs().collectAsState(initial = emptyList())
+    val personalEvents by repo.observePersonalEvents().collectAsState(initial = emptyList())
     val pendingSync by repo.observePendingSyncCount().collectAsState(initial = 0)
 
     var isOnline by remember { mutableStateOf(checkOnline(context)) }
-    var newTaskTitle by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var statusMsg by remember { mutableStateOf<String?>(null) }
-    var syncing by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
 
-    val notifPermLauncher = rememberLauncherForActivityResult(
+    val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             app.sessionPrefs.setPersistentNotification(true)
             CalendarStatusService.start(context)
-        } else {
-            app.sessionPrefs.setPersistentNotification(false)
-            statusMsg = "مجوز اعلان داده نشد."
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !hasNotifPermission(context) &&
+            session.persistentNotificationEnabled
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -154,278 +120,168 @@ private fun FamilyRoseScreen(app: FamilyRoseApp) {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 isOnline = true
-                scope.launch { repo.syncNow() }
+                scope.launch {
+                    repo.refreshWeatherIfNeeded(force = false)
+                    repo.syncNow()
+                }
             }
-            override fun onLost(network: Network) {
-                isOnline = false
-            }
+            override fun onLost(network: Network) { isOnline = false }
         }
         runCatching { cm?.registerDefaultNetworkCallback(cb) }
         onDispose { runCatching { cm?.unregisterNetworkCallback(cb) } }
     }
 
-    LaunchedEffect(session.isLoggedIn) {
-        if (session.isLoggedIn && isOnline) {
-            repo.syncNow()
+    LaunchedEffect(session.isLoggedIn, isOnline) {
+        if (isOnline) {
+            repo.refreshWeatherIfNeeded(force = false)
+            if (session.isLoggedIn) repo.syncNow()
         }
     }
 
-    val jalali = PersianDateUtil.todayJalali()
-    val todayIso = jalali.isoDate
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 3 })
 
-    Scaffold(containerColor = CharcoalBg) { innerPadding ->
-        LazyColumn(
+    Scaffold(
+        containerColor = AppColors.Bg,
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(AppColors.Card)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Family Rose", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = AppColors.Text)
+                    Text(
+                        if (session.isLoggedIn) (session.displayName ?: "حساب متصل") else "حالت آفلاین محلی",
+                        fontSize = 11.sp,
+                        color = AppColors.Rose
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (pendingSync > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(AppColors.Amber.copy(alpha = 0.2f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text("${PersianDateUtil.toFaDigits(pendingSync)} در صف", fontSize = 10.sp, color = AppColors.Amber)
+                        }
+                    }
+                    Icon(
+                        imageVector = if (isOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                        contentDescription = null,
+                        tint = if (isOnline) AppColors.Green else AppColors.Amber,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    IconButton(onClick = {
+                        scope.launch {
+                            repo.refreshWeatherIfNeeded(force = true)
+                            repo.syncNow()
+                        }
+                    }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "همگام‌سازی", tint = AppColors.Text, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(onClick = { showSettings = true }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "تنظیمات", tint = AppColors.Rose, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        },
+        bottomBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(AppColors.Card)
+                    .border(0.5.dp, AppColors.Border)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val tabs = listOf(
+                    Triple(0, "تقویم و هوا", Icons.Rounded.CalendarMonth),
+                    Triple(1, "جدول ۴۰ روزه", Icons.Rounded.GridOn),
+                    Triple(2, "عبادت و روزمره", Icons.Rounded.CheckCircle)
+                )
+                tabs.forEach { (idx, label, icon) ->
+                    val active = pagerState.currentPage == idx
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) AppColors.Rose.copy(alpha = 0.18f) else Color.Transparent)
+                            .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(icon, contentDescription = label, tint = if (active) AppColors.Rose else AppColors.Muted, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.height(2.dp))
+                        Text(label, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, color = if (active) AppColors.Rose else AppColors.Muted)
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text("Family Rose", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                        Text(jalali.formattedFull(), fontSize = 13.sp, color = DustyRose)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = if (isOnline) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                            contentDescription = null,
-                            tint = if (isOnline) Color(0xFF4ADE80) else Color(0xFFFBBF24)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = if (isOnline) "آنلاین" else "آفلاین",
-                            fontSize = 12.sp,
-                            color = TextMuted
-                        )
-                        IconButton(onClick = {
-                            scope.launch {
-                                syncing = true
-                                val ok = repo.syncNow()
-                                syncing = false
-                                statusMsg = if (ok) "همگام‌سازی انجام شد" else "عدم دسترسی به اینترنت یا سرور"
-                            }
-                        }) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "همگام‌سازی", tint = DustyRose)
-                        }
-                    }
-                }
-            }
-
-            if (pendingSync > 0 || syncing || statusMsg != null) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CharcoalCard)
-                            .border(1.dp, BorderSubtle, RoundedCornerShape(14.dp))
-                            .padding(12.dp)
-                    ) {
-                        if (pendingSync > 0) {
-                            Text(
-                                "${PersianDateUtil.toFaDigits(pendingSync)} تغییر در صف آفلاین منتظر اتصال است",
-                                fontSize = 12.sp,
-                                color = Color(0xFFFBBF24)
-                            )
-                        }
-                        if (syncing) {
-                            Text("در حال همگام‌سازی با Supabase...", fontSize = 12.sp, color = DustyRose)
-                        }
-                        statusMsg?.let { Text(it, fontSize = 12.sp, color = TextMuted) }
-                    }
-                }
-            }
-
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CharcoalCard)
-                        .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = DustyRose)
-                            Spacer(Modifier.width(8.dp))
-                            Column {
-                                Text("نمایش دائمی در نوار اعلان", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                                Text("تاریخ شمسی و تعداد کارهای امروز (سبک باد صبا)", fontSize = 11.sp, color = TextMuted)
-                            }
-                        }
-                        Switch(
-                            checked = session.persistentNotificationEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotifPermission(context)) {
-                                        notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        app.sessionPrefs.setPersistentNotification(true)
-                                        CalendarStatusService.start(context)
-                                    }
-                                } else {
-                                    app.sessionPrefs.setPersistentNotification(false)
-                                    CalendarStatusService.stop(context)
-                                }
-                            }
-                        )
-                    }
-                    val pm = context.getSystemService(PowerManager::class.java)
-                    val ignoringBattery = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-                    if (!ignoringBattery) {
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                    data = Uri.parse("package:${context.packageName}")
-                                }
-                                runCatching { context.startActivity(intent) }
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("آزادسازی بهینه‌سازی باتری برای بیداری همیشگی", fontSize = 12.sp, color = DustyRose)
-                        }
-                    }
-                }
-            }
-
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CharcoalCard)
-                        .border(1.dp, BorderSubtle, RoundedCornerShape(16.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (!session.isLoggedIn) {
-                        Text("اتصال حساب Family Rose", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it },
-                            label = { Text("ایمیل") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = DustyRose)
-                        )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
-                            label = { Text("رمز عبور") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = DustyRose)
-                        )
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    syncing = true
-                                    val res = repo.signIn(email, password)
-                                    syncing = false
-                                    statusMsg = res.fold(
-                                        onSuccess = { "اتصال با موفقیت انجام شد" },
-                                        onFailure = { "خطا در ورود: ${it.message}" }
-                                    )
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = DustyRose),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("ورود و همگام‌سازی", color = Color(0xFF121316), fontWeight = FontWeight.Bold)
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(session.displayName ?: session.email ?: "کاربر متصل", fontWeight = FontWeight.SemiBold, color = TextPrimary)
-                                Text("همگام با حساب سایت", fontSize = 11.sp, color = TextMuted)
-                            }
-                            OutlinedButton(onClick = { scope.launch { repo.signOut() } }) {
-                                Text("خروج", fontSize = 12.sp, color = DustyRose)
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = newTaskTitle,
-                        onValueChange = { newTaskTitle = it },
-                        placeholder = { Text("افزودن کار یا برنامه (حتی آفلاین)...") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = DustyRose)
-                    )
-                    Button(
-                        onClick = {
-                            val title = newTaskTitle
-                            newTaskTitle = ""
-                            scope.launch { repo.addTaskOfflineFirst(title) }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = DustyRose)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "افزودن", tint = Color(0xFF121316))
-                    }
-                }
-            }
-
-            items(tasks, key = { it.id }) { task ->
-                TaskRowItem(
-                    task = task,
-                    isDoneToday = task.completedOnDate == todayIso,
-                    onToggle = { scope.launch { repo.toggleTaskDoneToday(task) } }
+        ) { page ->
+            when (page) {
+                0 -> CalendarSlide(
+                    session = session,
+                    personalEvents = personalEvents,
+                    onRefreshWeather = { scope.launch { repo.refreshWeatherIfNeeded(force = true) } },
+                    onAddPersonalEvent = { title, cat, calType, m, d, y, color, rec, notify ->
+                        scope.launch { repo.addPersonalEvent(title, cat, calType, m, d, y, color, rec, notify) }
+                    },
+                    onDeletePersonalEvent = { id -> scope.launch { repo.deletePersonalEvent(id) } }
+                )
+                1 -> DisciplineMatrixSlide(
+                    rows = discRows,
+                    logs = discLogs,
+                    period = session.matrixPeriod,
+                    onChangePeriod = { p -> app.sessionPrefs.setMatrixPeriod(p) },
+                    onAddRow = { t -> scope.launch { repo.addDisciplineRow(t) } },
+                    onDeleteRow = { id -> scope.launch { repo.deleteDisciplineRow(id) } },
+                    onToggleCell = { rid, dayIdx -> scope.launch { repo.toggleDisciplineCell(rid, dayIdx) } }
+                )
+                2 -> DailyWorshipSlide(
+                    session = session,
+                    tasks = tasks,
+                    prayerLogs = prayerLogs,
+                    dayMode = dayMode,
+                    qadaBank = qadaBank,
+                    fasting = fasting,
+                    chellehs = chellehs,
+                    chellehItems = chellehItems,
+                    chellehLogs = chellehLogs,
+                    onAddTask = { t -> scope.launch { repo.addTaskOfflineFirst(t) } },
+                    onToggleTask = { t -> scope.launch { repo.toggleTaskDoneToday(t) } },
+                    onSetPrayerStatus = { slot, status -> scope.launch { repo.setPrayerStatus(todayIso, slot, status) } },
+                    onSetDayMode = { m -> scope.launch { repo.setDayMode(todayIso, m) } },
+                    onAdjustQada = { slot, delta -> scope.launch { repo.adjustQada(slot, delta) } },
+                    onFullQadaDay = { scope.launch { repo.completeFullQadaDay() } },
+                    onSetFasting = { f -> scope.launch { repo.setFasting(todayIso, f) } },
+                    onAddChelleh = { title, cType, lines -> scope.launch { repo.addChelleh(title, cType, lines, todayIso) } },
+                    onToggleChellehItem = { cid, iid -> scope.launch { repo.toggleChellehItem(cid, iid, todayIso) } }
                 )
             }
         }
     }
-}
 
-@Composable
-private fun TaskRowItem(task: TaskEntity, isDoneToday: Boolean, onToggle: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CharcoalCard)
-            .border(1.dp, if (task.isDirty) Color(0xFFFBBF24) else BorderSubtle, RoundedCornerShape(14.dp))
-            .clickable { onToggle() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = if (isDoneToday) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (isDoneToday) Color(0xFF4ADE80) else TextMuted
+    if (showSettings) {
+        SettingsDialog(
+            session = session,
+            sessionPrefs = app.sessionPrefs,
+            weatherApi = repo.weatherApi,
+            onSelectCity = { city -> scope.launch { repo.selectCity(city) } },
+            onSignIn = { e, p -> repo.signIn(e, p) },
+            onSignOut = { scope.launch { repo.signOut() } },
+            onDismiss = { showSettings = false }
         )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(task.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            if (task.isDirty) {
-                Text("در صف همگام‌سازی", fontSize = 10.sp, color = Color(0xFFFBBF24))
-            }
-        }
     }
 }
 
