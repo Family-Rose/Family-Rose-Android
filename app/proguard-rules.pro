@@ -1,0 +1,1 @@
+-keep class ir.familyrose.app.data.remote.** { *; }
