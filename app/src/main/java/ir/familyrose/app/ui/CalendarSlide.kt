@@ -82,7 +82,7 @@ fun CalendarSlide(
             .fillMaxSize()
             .padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(vertical = 12.dp)
+        contentPadding = PaddingValues(top = 12.dp, bottom = 92.dp)
     ) {
         // Triple Date + Weather Summary Card
         item {

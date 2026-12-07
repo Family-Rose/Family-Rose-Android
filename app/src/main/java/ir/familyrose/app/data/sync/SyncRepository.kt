@@ -50,18 +50,108 @@ class SyncRepository(
     suspend fun signIn(email: String, password: String): Result<Unit> = runCatching {
         val auth = api.signIn(email, password)
         val member = api.claimAndFetchMembership(auth.accessToken, auth.user.id)
-            ?: error("عضویت خانوادگی برای این ایمیل یافت نشد.")
         sessionPrefs.saveAuth(
             accessToken = auth.accessToken,
             refreshToken = auth.refreshToken,
             userId = auth.user.id,
             email = auth.user.email ?: email,
+            familyId = member?.familyId,
+            memberId = member?.id,
+            displayName = member?.displayName,
+            gender = member?.gender,
+            memberType = member?.memberType,
+            birthDate = member?.birthDate,
+            accentHex = member?.accentColor
+        )
+        if (member != null) syncNow()
+    }
+
+    suspend fun signUp(email: String, password: String): Result<Unit> = runCatching {
+        val auth = api.signUp(email, password)
+        val member = api.claimAndFetchMembership(auth.accessToken, auth.user.id)
+        sessionPrefs.saveAuth(
+            accessToken = auth.accessToken,
+            refreshToken = auth.refreshToken,
+            userId = auth.user.id,
+            email = auth.user.email ?: email,
+            familyId = member?.familyId,
+            memberId = member?.id,
+            displayName = member?.displayName,
+            gender = member?.gender,
+            memberType = member?.memberType,
+            birthDate = member?.birthDate,
+            accentHex = member?.accentColor
+        )
+        if (member != null) syncNow()
+    }
+
+    suspend fun createFamily(familyName: String, displayName: String): Result<Unit> = runCatching {
+        val s = sessionPrefs.current()
+        val token = s.accessToken ?: error("ابتدا وارد حساب شوید")
+        val uid = s.userId ?: error("شناسه کاربر نامعتبر است")
+        api.createFamilyWithOwner(token, familyName, displayName, s.cityNameFa)
+        val member = api.claimAndFetchMembership(token, uid) ?: error("خانواده ساخته شد اما دریافت نشد")
+        sessionPrefs.saveAuth(
+            accessToken = token,
+            refreshToken = s.refreshToken.orEmpty(),
+            userId = uid,
+            email = s.email.orEmpty(),
             familyId = member.familyId,
             memberId = member.id,
             displayName = member.displayName,
-            gender = member.gender
+            gender = member.gender,
+            memberType = member.memberType,
+            birthDate = member.birthDate,
+            accentHex = member.accentColor
         )
         syncNow()
+    }
+
+    suspend fun joinFamily(inviteCode: String, displayName: String): Result<Unit> = runCatching {
+        val s = sessionPrefs.current()
+        val token = s.accessToken ?: error("ابتدا وارد حساب شوید")
+        val uid = s.userId ?: error("شناسه کاربر نامعتبر است")
+        api.joinFamilyByInviteCode(token, inviteCode, displayName)
+        val member = api.claimAndFetchMembership(token, uid) ?: error("عضویت یافت نشد")
+        sessionPrefs.saveAuth(
+            accessToken = token,
+            refreshToken = s.refreshToken.orEmpty(),
+            userId = uid,
+            email = s.email.orEmpty(),
+            familyId = member.familyId,
+            memberId = member.id,
+            displayName = member.displayName,
+            gender = member.gender,
+            memberType = member.memberType,
+            birthDate = member.birthDate,
+            accentHex = member.accentColor
+        )
+        syncNow()
+    }
+
+    suspend fun addFamilyMember(email: String, displayName: String, memberType: String): Result<Unit> = runCatching {
+        val s = sessionPrefs.current()
+        val token = s.accessToken ?: error("وارد حساب نیستید")
+        api.addFamilyMemberByEmail(token, email, displayName, memberType)
+    }
+
+    suspend fun loadFamilyInfo(): Result<Pair<ir.familyrose.app.data.remote.RemoteFamilyDto?, List<ir.familyrose.app.data.remote.RemoteMemberDto>>> = runCatching {
+        val s = sessionPrefs.current()
+        val token = s.accessToken ?: error("وارد حساب نیستید")
+        val fid = s.familyId ?: return@runCatching (null to emptyList())
+        val fam = api.fetchFamily(token, fid)
+        val members = api.fetchFamilyMembers(token, fid)
+        fam to members
+    }
+
+    suspend fun updateProfile(displayName: String, gender: String, birthDate: String?, accentHex: String): Result<Unit> = runCatching {
+        val s = sessionPrefs.current()
+        sessionPrefs.updateProfileLocal(displayName, gender, birthDate, accentHex)
+        val token = s.accessToken
+        val mid = s.memberId
+        if (!token.isNullOrBlank() && !mid.isNullOrBlank()) {
+            api.updateMyProfile(token, mid, displayName, gender, birthDate, accentHex)
+        }
     }
 
     suspend fun signOut() {
@@ -85,7 +175,7 @@ class SyncRepository(
         refreshWeatherIfNeeded(force = true)
         CalendarStatusService.refreshIfEnabled(context)
         val s = sessionPrefs.current()
-        if (s.isLoggedIn && s.accessToken != null && s.familyId != null) {
+        if (s.hasFamily && s.accessToken != null && s.familyId != null) {
             runCatching { api.updateFamilyCity(s.accessToken, s.familyId, city.nameFa) }
         }
     }
@@ -422,7 +512,7 @@ class SyncRepository(
 
     suspend fun syncNow(): Boolean {
         val session = sessionPrefs.current()
-        if (!session.isLoggedIn) return true
+        if (!session.hasFamily) return true
 
         var token = session.accessToken ?: return false
         val familyId = session.familyId ?: return false

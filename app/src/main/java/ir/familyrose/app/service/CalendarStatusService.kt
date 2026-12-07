@@ -12,8 +12,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -21,13 +23,21 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.view.View
+import android.widget.RemoteViews
+import androidx.annotation.RawRes
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 import ir.familyrose.app.FamilyRoseApp
+import ir.familyrose.app.R
 import ir.familyrose.app.data.local.PersonalEventEntity
 import ir.familyrose.app.data.local.SessionPrefs
+import ir.familyrose.app.data.local.UserSession
+import ir.familyrose.app.ui.AdhanActivity
 import ir.familyrose.app.ui.MainActivity
+import ir.familyrose.app.ui.NotifThemeOption
+import ir.familyrose.app.util.AdhanTrack
 import ir.familyrose.app.util.DailyPrayerTimes
 import ir.familyrose.app.util.PersianDateUtil
 import ir.familyrose.app.util.PrayerSlot
@@ -37,14 +47,60 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
 
 object AdhanAudioPlayer {
     @Volatile
     private var player: MediaPlayer? = null
+    private val _isPlaying = MutableStateFlow(false)
+    val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+
+    fun playTrack(context: Context, trackId: String?, customUriStr: String?) {
+        StudyAmbientManager.pauseForAdhan(context)
+        val track = AdhanTrack.byId(trackId)
+        val raw = track.rawRes
+        if (raw != null) {
+            playRaw(context, raw)
+        } else {
+            play(context, customUriStr)
+        }
+    }
+
+    fun playRaw(context: Context, @RawRes resId: Int) {
+        stop()
+        runCatching {
+            val afd = context.applicationContext.resources.openRawResourceFd(resId) ?: return
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                isLooping = false
+                prepare()
+                start()
+                setOnCompletionListener {
+                    runCatching { it.release() }
+                    if (player === it) {
+                        player = null
+                        _isPlaying.value = false
+                    }
+                }
+            }
+            player = mp
+            _isPlaying.value = true
+        }
+    }
 
     fun play(context: Context, uriStr: String?) {
         stop()
@@ -69,10 +125,14 @@ object AdhanAudioPlayer {
                 start()
                 setOnCompletionListener {
                     runCatching { it.release() }
-                    if (player === it) player = null
+                    if (player === it) {
+                        player = null
+                        _isPlaying.value = false
+                    }
                 }
             }
             player = mp
+            _isPlaying.value = true
         }
     }
 
@@ -84,6 +144,7 @@ object AdhanAudioPlayer {
             }
         }
         player = null
+        _isPlaying.value = false
     }
 }
 
@@ -140,7 +201,7 @@ class CalendarStatusService : Service() {
     private fun buildPersistentNotification(
         pendingTasks: Int,
         unsyncedCount: Int,
-        session: ir.familyrose.app.data.local.UserSession,
+        session: UserSession,
         todayOccasionText: String?
     ): Notification {
         val todayLocal = PersianDateUtil.todayLocal()
@@ -148,6 +209,7 @@ class CalendarStatusService : Service() {
         val times = PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon)
         val nowTime = LocalTime.now(PersianDateUtil.tehranZone)
         val (nextSlot, nextTime) = times.nextPrayer(nowTime)
+        val progressPct = computePrayerProgress(times, nowTime)
 
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -156,44 +218,78 @@ class CalendarStatusService : Service() {
             this, 0, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val studyPending = PendingIntent.getActivity(
+            this, 4011,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_tab", 3)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val worshipPending = PendingIntent.getActivity(
+            this, 4012,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra("open_tab", 2)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
-        val weatherPart = if (session.weatherTemp.isNotBlank()) {
-            " | ${session.cityNameFa} ${session.weatherTemp} ${session.weatherCondition}"
-        } else {
-            " | ${session.cityNameFa}"
-        }
+        val (cStart, cEnd, cAccent) = resolveNotifColors(session, nowTime, times)
+        val bgCollapsed = createNotifGradientBitmap(720, 180, cStart, cEnd, cAccent)
+        val bgExpanded = createNotifGradientBitmap(720, 360, cStart, cEnd, cAccent)
+        val badgeBmp = createNotifDayBadgeBitmap(triple.jalali.day, triple.jalali.monthName, cAccent)
 
-        val title = "${triple.jalali.formattedShort()} • ${triple.hijri.formattedShort()}$weatherPart"
-
-        val weatherLine = if (session.weatherForecastLine.isNotBlank()) {
-            session.weatherForecastLine
-        } else {
-            "برای دریافت گزارش هوا اینترنت را وصل کنید"
-        }
-
+        val weatherShort = if (session.weatherTemp.isNotBlank()) "${session.weatherTemp} ${session.weatherCondition}" else session.cityNameFa
+        val titleCollapsed = "${triple.jalali.formattedShort()} • ${triple.hijri.formattedShort()} • ${session.cityNameFa}"
+        val weatherLine = if (session.weatherForecastLine.isNotBlank()) session.weatherForecastLine else "برای پیش‌بینی هوا اینترنت را وصل کنید"
         val nextPrayerLine = "اذان بعدی: ${nextSlot.labelFa} ${DailyPrayerTimes.formatFa(nextTime)}"
         val tasksLine = when {
-            pendingTasks < 0 -> "تقویم و نظم روزانه فعال"
-            pendingTasks == 0 -> "همهٔ کارهای امروز انجام شد"
+            pendingTasks < 0 -> "تقویم و نظم فعال"
+            pendingTasks == 0 -> "کارهای امروز کامل شد ✓"
             else -> "${PersianDateUtil.toFaDigits(pendingTasks)} کار مانده"
         }
 
-        val bigText = buildString {
-            appendLine("${triple.jalali.weekdayName} ${triple.jalali.formattedFull()} (${triple.gregorian.formattedFull()})")
-            appendLine("هوا: $weatherLine")
-            append("$nextPrayerLine • $tasksLine")
-            if (unsyncedCount > 0) append(" (${PersianDateUtil.toFaDigits(unsyncedCount)} در صف)")
+        val collapsedViews = RemoteViews(packageName, R.layout.notif_persistent_collapsed).apply {
+            setImageViewBitmap(R.id.notif_bg_image, bgCollapsed)
+            setImageViewBitmap(R.id.notif_day_badge, badgeBmp)
+            setTextViewText(R.id.notif_title, titleCollapsed)
+            setTextViewText(R.id.notif_weather_pill, weatherShort)
+            setTextViewText(R.id.notif_subtitle, "$nextPrayerLine • $weatherLine")
+            setProgressBar(R.id.notif_prayer_progress, 100, progressPct, false)
+        }
+
+        val expandedViews = RemoteViews(packageName, R.layout.notif_persistent_expanded).apply {
+            setImageViewBitmap(R.id.notif_bg_image, bgExpanded)
+            setImageViewBitmap(R.id.notif_day_badge, badgeBmp)
+            setTextViewText(R.id.notif_title, "${triple.jalali.weekdayName} ${triple.jalali.formattedFull()}")
+            setTextViewText(R.id.notif_dates_sub, "قمری: ${triple.hijri.formattedFull()} | میلادی: ${triple.gregorian.formattedFull()}")
+            setTextViewText(R.id.notif_weather_pill, if (session.weatherTemp.isNotBlank()) "${session.cityNameFa} ${session.weatherTemp}" else session.cityNameFa)
+            setTextViewText(R.id.notif_forecast_line, "هوا تا فردا شب: $weatherLine")
+            setTextViewText(R.id.notif_next_prayer, nextPrayerLine)
+            val suffix = if (unsyncedCount > 0) " (${PersianDateUtil.toFaDigits(unsyncedCount)} صف)" else ""
+            setTextViewText(R.id.notif_tasks_summary, "$tasksLine$suffix")
+            setProgressBar(R.id.notif_prayer_progress, 100, progressPct, false)
+
             if (!todayOccasionText.isNullOrBlank()) {
-                appendLine()
-                append("مناسبت: $todayOccasionText")
+                setViewVisibility(R.id.notif_occasion_line, View.VISIBLE)
+                setTextViewText(R.id.notif_occasion_line, "✨ مناسبت: $todayOccasionText")
+            } else {
+                setViewVisibility(R.id.notif_occasion_line, View.GONE)
             }
+            setOnClickPendingIntent(R.id.notif_btn_study, studyPending)
+            setOnClickPendingIntent(R.id.notif_btn_worship, worshipPending)
         }
 
         return NotificationCompat.Builder(this, CHANNEL_PERSISTENT)
             .setSmallIcon(createDayBadgeIcon(triple.jalali.day))
-            .setContentTitle(title)
+            .setContentTitle(titleCollapsed)
             .setContentText(weatherLine)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setColor(cStart)
+            .setColorized(true)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -202,6 +298,87 @@ class CalendarStatusService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(contentPending)
             .build()
+    }
+
+    private fun resolveNotifColors(
+        session: UserSession,
+        now: LocalTime,
+        times: DailyPrayerTimes
+    ): Triple<Int, Int, Int> {
+        val option = NotifThemeOption.byId(session.notifTheme)
+        if (option != NotifThemeOption.DYNAMIC) {
+            return Triple(
+                Color.parseColor(option.startHex),
+                Color.parseColor(option.endHex),
+                Color.parseColor(option.accentHex)
+            )
+        }
+        return when {
+            now.isBefore(times.sunrise) -> Triple(Color.parseColor("#131D3B"), Color.parseColor("#47204A"), Color.parseColor("#38BDF8"))
+            now.isBefore(times.asr) -> Triple(Color.parseColor("#0E2A38"), Color.parseColor("#134E4A"), Color.parseColor("#34D399"))
+            now.isBefore(times.isha) -> Triple(Color.parseColor("#2A1633"), Color.parseColor("#6B2142"), Color.parseColor("#F472B6"))
+            else -> Triple(Color.parseColor("#0D1326"), Color.parseColor("#271A3D"), Color.parseColor("#E295A4"))
+        }
+    }
+
+    private fun computePrayerProgress(times: DailyPrayerTimes, now: LocalTime): Int {
+        val ordered = listOf(times.fajr, times.sunrise, times.dhuhr, times.asr, times.maghrib, times.isha)
+        val prev = ordered.lastOrNull { !it.isAfter(now) } ?: times.isha
+        val next = ordered.firstOrNull { it.isAfter(now) } ?: times.fajr
+        val total = if (next.isAfter(prev)) ChronoUnit.MINUTES.between(prev, next) else (24 * 60 - ChronoUnit.MINUTES.between(next, prev))
+        val elapsed = if (!now.isBefore(prev)) ChronoUnit.MINUTES.between(prev, now) else (24 * 60 - ChronoUnit.MINUTES.between(now, prev))
+        if (total <= 0) return 50
+        return ((elapsed.toDouble() / total.toDouble()) * 100.0).toInt().coerceIn(5, 98)
+    }
+
+    private fun createNotifGradientBitmap(w: Int, h: Int, startColor: Int, endColor: Int, accentColor: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), startColor, endColor, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRoundRect(rect, 28f, 28f, bgPaint)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = Color.argb(90, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        }
+        canvas.drawRoundRect(RectF(1.5f, 1.5f, w - 1.5f, h - 1.5f), 28f, 28f, borderPaint)
+        return bmp
+    }
+
+    private fun createNotifDayBadgeBitmap(day: Int, monthName: String, accentColor: Int): Bitmap {
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(55, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+        }
+        canvas.drawRoundRect(RectF(4f, 4f, size - 4f, size - 4f), 26f, 26f, bgPaint)
+        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = accentColor
+        }
+        canvas.drawRoundRect(RectF(4f, 4f, size - 4f, size - 4f), 26f, 26f, strokePaint)
+
+        val dayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = 54f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(PersianDateUtil.toFaDigits(day), size / 2f, 66f, dayPaint)
+
+        val monthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accentColor
+            textAlign = Paint.Align.CENTER
+            textSize = 24f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        canvas.drawText(monthName.take(6), size / 2f, 102f, monthPaint)
+        return bmp
     }
 
     private fun createDayBadgeIcon(day: Int): IconCompat {
@@ -257,6 +434,7 @@ class CalendarStatusService : Service() {
                     ).apply {
                         description = "اعلان و پخش اذان در اوقات شرعی شهر انتخابی"
                         enableVibration(true)
+                        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     }
                 )
             }
@@ -307,6 +485,18 @@ class CalendarStatusService : Service() {
             }
         }
 
+        fun scheduleSnoozeAdhan(context: Context, slot: PrayerSlot, minutes: Int) {
+            val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+            val triggerMs = System.currentTimeMillis() + minutes * 60_000L
+            val pi = PendingIntent.getBroadcast(
+                context,
+                4699,
+                Intent(context, PrayerAlarmReceiver::class.java).putExtra("prayer_slot", slot.key),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            scheduleExactOrInexact(alarm, triggerMs, pi)
+        }
+
         fun scheduleMidnightRefresh(context: Context) {
             val alarm = context.getSystemService(AlarmManager::class.java) ?: return
             val cal = Calendar.getInstance().apply {
@@ -338,7 +528,7 @@ class CalendarStatusService : Service() {
             scheduleExactOrInexact(alarm, triggerMs, pi)
         }
 
-        fun scheduleDailyPrayerAlarms(context: Context, session: ir.familyrose.app.data.local.UserSession) {
+        fun scheduleDailyPrayerAlarms(context: Context, session: UserSession) {
             val alarm = context.getSystemService(AlarmManager::class.java) ?: return
             val now = LocalDateTime.now(PersianDateUtil.tehranZone)
             val today = now.toLocalDate()
@@ -448,6 +638,7 @@ class CalendarStatusService : Service() {
                     .setContentTitle(if (hasHoliday) "مناسبت و تعطیلی امروز" else "مناسبت امروز")
                     .setContentText(titles)
                     .setColor(if (hasHoliday) Color.parseColor("#EF4444") else Color.parseColor("#D88C9A"))
+                    .setColorized(true)
                     .setAutoCancel(true)
                     .setContentIntent(openIntent)
                     .build()
@@ -498,7 +689,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val session = app.sessionPrefs.current()
 
         if (session.isAdhanEnabledFor(slot)) {
-            AdhanAudioPlayer.play(context, session.adhanRingtoneUri)
+            AdhanAudioPlayer.playTrack(context, session.trackIdFor(slot), session.adhanRingtoneUri)
         }
 
         val stopPi = PendingIntent.getBroadcast(
@@ -506,23 +697,35 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
             Intent(context, PrayerAlarmReceiver::class.java).setAction(ACTION_STOP_ADHAN),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val openPi = PendingIntent.getActivity(
+        val adhanIntent = Intent(context, AdhanActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("prayer_slot", slot.key)
+            putExtra("is_preview", false)
+        }
+        val fullScreenPi = PendingIntent.getActivity(
             context, 4602,
-            Intent(context, MainActivity::class.java),
+            adhanIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notif = NotificationCompat.Builder(context, CalendarStatusService.CHANNEL_ADHAN)
+        val builder = NotificationCompat.Builder(context, CalendarStatusService.CHANNEL_ADHAN)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("وقت نماز ${slot.labelFa} (${session.cityNameFa})")
-            .setContentText("اکنون وقت شرعی نماز ${slot.labelFa} است.")
+            .setContentText("اکنون وقت شرعی نماز ${slot.labelFa} است — برای باز کردن صفحه اذان و قبله لمس کنید.")
             .setColor(Color.parseColor("#D88C9A"))
+            .setColorized(true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
-            .setContentIntent(openPi)
-            .addAction(0, "قطع صدا", stopPi)
-            .build()
+            .setContentIntent(fullScreenPi)
+            .addAction(0, "قطع اذان", stopPi)
 
-        context.getSystemService(NotificationManager::class.java).notify(4600, notif)
+        if (session.adhanFullScreenEnabled) {
+            builder.setFullScreenIntent(fullScreenPi, true)
+        }
+
+        context.getSystemService(NotificationManager::class.java).notify(4600, builder.build())
         CalendarStatusService.scheduleDailyPrayerAlarms(context, session)
     }
 
@@ -576,6 +779,7 @@ class PrayerFollowUpReceiver : BroadcastReceiver() {
                         .setContentTitle("نماز ${slot.labelFa} را خواندید؟")
                         .setContentText("۳۰ دقیقه از وقت نماز ${slot.labelFa} گذشت — همین‌جا ثبت کنید:")
                         .setColor(Color.parseColor("#D88C9A"))
+                        .setColorized(true)
                         .setAutoCancel(true)
                         .setContentIntent(openPi)
                         .addAction(0, "اداء خواندم", adaPi)

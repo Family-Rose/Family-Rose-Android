@@ -26,11 +26,24 @@ data class AuthTokenResponse(
 data class AuthUserDto(val id: String, val email: String? = null)
 
 @Serializable
+data class RemoteFamilyDto(
+    val id: String,
+    val name: String,
+    @SerialName("invite_code") val inviteCode: String = "",
+    val city: String? = null
+)
+
+@Serializable
 data class RemoteMemberDto(
     val id: String,
     @SerialName("family_id") val familyId: String,
     @SerialName("display_name") val displayName: String? = null,
-    val gender: String? = "male"
+    val gender: String? = "male",
+    val role: String? = "member",
+    @SerialName("member_type") val memberType: String? = "member",
+    @SerialName("birth_date") val birthDate: String? = null,
+    @SerialName("accent_color") val accentColor: String? = "#D88C9A",
+    val email: String? = null
 )
 
 @Serializable
@@ -180,6 +193,20 @@ class SupabaseApi {
         executeJson(req)
     }
 
+    suspend fun signUp(email: String, password: String): AuthTokenResponse = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("email", email.trim())
+            put("password", password)
+        }.toString()
+        val req = Request.Builder()
+            .url("$baseUrl/auth/v1/signup")
+            .header("apikey", anonKey)
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        executeJson(req)
+    }
+
     suspend fun refresh(refreshToken: String): AuthTokenResponse = withContext(Dispatchers.IO) {
         val body = buildJsonObject { put("refresh_token", refreshToken) }.toString()
         val req = Request.Builder()
@@ -203,12 +230,105 @@ class SupabaseApi {
             client.newCall(claimReq).execute().close()
         }
         val req = Request.Builder()
-            .url("$baseUrl/rest/v1/family_members?auth_user_id=eq.$userId&select=id,family_id,display_name,gender&limit=1")
+            .url("$baseUrl/rest/v1/family_members?auth_user_id=eq.$userId&is_active=eq.true&select=id,family_id,display_name,gender,role,member_type,birth_date,accent_color,email&limit=1")
             .header("apikey", anonKey)
             .header("Authorization", "Bearer $accessToken")
             .get()
             .build()
         executeJson<List<RemoteMemberDto>>(req).firstOrNull()
+    }
+
+    suspend fun createFamilyWithOwner(
+        token: String,
+        familyName: String,
+        displayName: String,
+        cityName: String?
+    ) = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("p_family_name", familyName.trim())
+            put("p_display_name", displayName.trim().ifBlank { "سرپرست خانواده" })
+            if (cityName != null) put("p_city", cityName) else put("p_city", kotlinx.serialization.json.JsonNull)
+            put("p_accent_color", "#D88C9A")
+        }.toString()
+        val req = Request.Builder()
+            .url("$baseUrl/rest/v1/rpc/create_family_with_owner")
+            .header("apikey", anonKey)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        executeNoBody(req)
+    }
+
+    suspend fun joinFamilyByInviteCode(
+        token: String,
+        inviteCode: String,
+        displayName: String
+    ) = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("p_invite_code", inviteCode.trim().uppercase())
+            put("p_display_name", displayName.trim().ifBlank { "عضو خانواده" })
+            put("p_accent_color", "#98546D")
+        }.toString()
+        val req = Request.Builder()
+            .url("$baseUrl/rest/v1/rpc/join_family_by_invite_code")
+            .header("apikey", anonKey)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        executeNoBody(req)
+    }
+
+    suspend fun addFamilyMemberByEmail(
+        token: String,
+        email: String,
+        displayName: String,
+        memberType: String
+    ) = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("p_email", email.trim())
+            put("p_display_name", displayName.trim())
+            put("p_member_type", memberType)
+        }.toString()
+        val req = Request.Builder()
+            .url("$baseUrl/rest/v1/rpc/add_family_member_by_email")
+            .header("apikey", anonKey)
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody(jsonMedia))
+            .build()
+        executeNoBody(req)
+    }
+
+    suspend fun fetchFamily(token: String, familyId: String): RemoteFamilyDto? =
+        getList<List<RemoteFamilyDto>>(token, "families?id=eq.$familyId&select=id,name,invite_code,city&limit=1").firstOrNull()
+
+    suspend fun fetchFamilyMembers(token: String, familyId: String): List<RemoteMemberDto> =
+        getList(token, "family_members?family_id=eq.$familyId&is_active=eq.true&select=id,family_id,display_name,gender,role,member_type,birth_date,accent_color,email")
+
+    suspend fun updateMyProfile(
+        token: String,
+        memberId: String,
+        displayName: String,
+        gender: String,
+        birthDate: String?,
+        accentHex: String
+    ) = withContext(Dispatchers.IO) {
+        val body = buildJsonObject {
+            put("display_name", displayName.trim())
+            put("gender", gender)
+            if (birthDate.isNullOrBlank()) put("birth_date", kotlinx.serialization.json.JsonNull) else put("birth_date", birthDate)
+            put("accent_color", accentHex)
+        }.toString()
+        val req = Request.Builder()
+            .url("$baseUrl/rest/v1/family_members?id=eq.$memberId")
+            .header("apikey", anonKey)
+            .header("Authorization", "Bearer $token")
+            .header("Prefer", "return=minimal")
+            .patch(body.toRequestBody(jsonMedia))
+            .build()
+        executeNoBody(req)
     }
 
     suspend fun fetchTasks(token: String, familyId: String): List<RemoteTaskDto> =

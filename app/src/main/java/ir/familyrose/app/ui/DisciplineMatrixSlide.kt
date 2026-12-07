@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,6 +36,7 @@ fun DisciplineMatrixSlide(
     onToggleCell: (rowId: String, dayIndex: Int) -> Unit
 ) {
     var newRowTitle by remember { mutableStateOf("") }
+    var showEmergencyCalm by remember { mutableStateOf(false) }
     val horizontalScroll = rememberScrollState()
     val verticalScroll = rememberScrollState()
 
@@ -45,7 +47,7 @@ fun DisciplineMatrixSlide(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Header + Period Pager (opens a new 40-day sheet every 40 days)
@@ -78,6 +80,12 @@ fun DisciplineMatrixSlide(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
+                        onClick = { showEmergencyCalm = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("آرامش فوری", fontSize = 10.sp, color = Color(0xFF34D399))
+                    }
+                    OutlinedButton(
                         enabled = period > 0,
                         onClick = { onChangePeriod(period - 1) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
@@ -89,7 +97,7 @@ fun DisciplineMatrixSlide(
                         colors = ButtonDefaults.buttonColors(containerColor = AppColors.Rose),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Text("برگه بعدی ۴۰ روز", fontSize = 11.sp, color = AppColors.Bg, fontWeight = FontWeight.Bold)
+                        Text("برگه بعدی", fontSize = 11.sp, color = AppColors.Bg, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -261,5 +269,9 @@ fun DisciplineMatrixSlide(
                 }
             }
         }
+    }
+
+    if (showEmergencyCalm) {
+        EmergencyCalmDialog(onDismiss = { showEmergencyCalm = false })
     }
 }

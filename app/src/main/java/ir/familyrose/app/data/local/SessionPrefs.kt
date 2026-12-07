@@ -17,6 +17,9 @@ data class UserSession(
     val memberId: String? = null,
     val displayName: String? = null,
     val gender: String = "male",
+    val memberType: String = "member",
+    val birthDate: String? = null,
+    val accentHex: String = "#D88C9A",
     val persistentNotificationEnabled: Boolean = true,
     val occasionNotificationEnabled: Boolean = true,
     val cityId: String = "tehran",
@@ -27,6 +30,9 @@ data class UserSession(
     val adhanMasterEnabled: Boolean = true,
     val prayerFollowUp30mEnabled: Boolean = true,
     val adhanRingtoneUri: String? = null,
+    val adhanTrackId: String = "adhan_iran",
+    val fajrAdhanTrackId: String = "adhan_afasy_fajr",
+    val adhanFullScreenEnabled: Boolean = true,
     val adhanFajr: Boolean = true,
     val adhanDhuhr: Boolean = true,
     val adhanAsr: Boolean = false,
@@ -37,9 +43,25 @@ data class UserSession(
     val weatherForecastLine: String = "",
     val weatherUpdatedMs: Long = 0L,
     val matrixPeriod: Int = 0,
-    val lastSyncAtMs: Long = 0L
+    val lastSyncAtMs: Long = 0L,
+    // Theme Studio (Liquid Glass)
+    val themePreset: String = "liquid_glass",
+    val isDarkMode: Boolean = true,
+    val glassIntensity: Float = 0.72f,
+    val cornerStyle: String = "squircle", // squircle | rounded
+    val animateBackground: Boolean = true,
+    val customAccentHex: String = "",
+    // Custom Notification Styling
+    val notifTheme: String = "dynamic", // dynamic | midnight_rose | emerald | royal_navy | golden
+    // Study & Ambient Mixer
+    val studyWorkMinutes: Int = 25,
+    val studyBreakMinutes: Int = 5,
+    val studyTodayMinutes: Int = 0,
+    val studyTodayDate: String = "",
+    val savedMixesJson: String = "[]"
 ) {
-    val isLoggedIn: Boolean get() = !accessToken.isNullOrBlank() && !familyId.isNullOrBlank()
+    val isLoggedIn: Boolean get() = !accessToken.isNullOrBlank()
+    val hasFamily: Boolean get() = !accessToken.isNullOrBlank() && !familyId.isNullOrBlank()
 
     fun isAdhanEnabledFor(slot: PrayerSlot): Boolean {
         if (!adhanMasterEnabled) return false
@@ -51,6 +73,9 @@ data class UserSession(
             PrayerSlot.ISHA -> adhanIsha
         }
     }
+
+    fun trackIdFor(slot: PrayerSlot): String =
+        if (slot == PrayerSlot.FAJR) fajrAdhanTrackId else adhanTrackId
 
     fun cityInfo(): CityInfo = CityInfo(cityId, cityNameFa, "", cityLat, cityLon)
 }
@@ -73,6 +98,9 @@ class SessionPrefs(context: Context) {
             memberId = prefs.getString("member_id", null),
             displayName = prefs.getString("display_name", null),
             gender = prefs.getString("gender", "male") ?: "male",
+            memberType = prefs.getString("member_type", "member") ?: "member",
+            birthDate = prefs.getString("birth_date", null),
+            accentHex = prefs.getString("accent_hex", "#D88C9A") ?: "#D88C9A",
             persistentNotificationEnabled = prefs.getBoolean("persistent_notif", true),
             occasionNotificationEnabled = prefs.getBoolean("occasion_notif", true),
             cityId = prefs.getString("city_id", defaultCity.id) ?: defaultCity.id,
@@ -83,6 +111,9 @@ class SessionPrefs(context: Context) {
             adhanMasterEnabled = prefs.getBoolean("adhan_master", true),
             prayerFollowUp30mEnabled = prefs.getBoolean("prayer_followup_30m", true),
             adhanRingtoneUri = prefs.getString("adhan_ringtone_uri", null),
+            adhanTrackId = prefs.getString("adhan_track_id", "adhan_iran") ?: "adhan_iran",
+            fajrAdhanTrackId = prefs.getString("fajr_adhan_track_id", "adhan_afasy_fajr") ?: "adhan_afasy_fajr",
+            adhanFullScreenEnabled = prefs.getBoolean("adhan_fullscreen", true),
             adhanFajr = prefs.getBoolean("adhan_fajr", true),
             adhanDhuhr = prefs.getBoolean("adhan_dhuhr", true),
             adhanAsr = prefs.getBoolean("adhan_asr", false),
@@ -93,7 +124,19 @@ class SessionPrefs(context: Context) {
             weatherForecastLine = prefs.getString("weather_forecast", "") ?: "",
             weatherUpdatedMs = prefs.getLong("weather_updated_ms", 0L),
             matrixPeriod = prefs.getInt("matrix_period", 0),
-            lastSyncAtMs = prefs.getLong("last_sync_ms", 0L)
+            lastSyncAtMs = prefs.getLong("last_sync_ms", 0L),
+            themePreset = prefs.getString("theme_preset", "liquid_glass") ?: "liquid_glass",
+            isDarkMode = prefs.getBoolean("is_dark_mode", true),
+            glassIntensity = prefs.getFloat("glass_intensity", 0.72f),
+            cornerStyle = prefs.getString("corner_style", "squircle") ?: "squircle",
+            animateBackground = prefs.getBoolean("animate_bg", true),
+            customAccentHex = prefs.getString("custom_accent_hex", "") ?: "",
+            notifTheme = prefs.getString("notif_theme", "dynamic") ?: "dynamic",
+            studyWorkMinutes = prefs.getInt("study_work_min", 25),
+            studyBreakMinutes = prefs.getInt("study_break_min", 5),
+            studyTodayMinutes = prefs.getInt("study_today_min", 0),
+            studyTodayDate = prefs.getString("study_today_date", "") ?: "",
+            savedMixesJson = prefs.getString("saved_mixes_json", "[]") ?: "[]"
         )
     }
 
@@ -105,7 +148,10 @@ class SessionPrefs(context: Context) {
         familyId: String?,
         memberId: String?,
         displayName: String?,
-        gender: String?
+        gender: String?,
+        memberType: String? = null,
+        birthDate: String? = null,
+        accentHex: String? = null
     ) {
         prefs.edit()
             .putString("access_token", accessToken)
@@ -116,6 +162,19 @@ class SessionPrefs(context: Context) {
             .putString("member_id", memberId)
             .putString("display_name", displayName)
             .putString("gender", gender ?: "male")
+            .putString("member_type", memberType ?: "member")
+            .putString("birth_date", birthDate)
+            .putString("accent_hex", accentHex ?: "#D88C9A")
+            .apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun updateProfileLocal(displayName: String, gender: String, birthDate: String?, accentHex: String) {
+        prefs.edit()
+            .putString("display_name", displayName)
+            .putString("gender", gender)
+            .putString("birth_date", birthDate)
+            .putString("accent_hex", accentHex)
             .apply()
         _sessionFlow.value = readSession()
     }
@@ -178,6 +237,21 @@ class SessionPrefs(context: Context) {
         _sessionFlow.value = readSession()
     }
 
+    fun setAdhanTrackId(trackId: String) {
+        prefs.edit().putString("adhan_track_id", trackId).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setFajrAdhanTrackId(trackId: String) {
+        prefs.edit().putString("fajr_adhan_track_id", trackId).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setAdhanFullScreen(enabled: Boolean) {
+        prefs.edit().putBoolean("adhan_fullscreen", enabled).apply()
+        _sessionFlow.value = readSession()
+    }
+
     fun setAdhanForSlot(slot: PrayerSlot, enabled: Boolean) {
         val key = when (slot) {
             PrayerSlot.FAJR -> "adhan_fajr"
@@ -200,6 +274,64 @@ class SessionPrefs(context: Context) {
         _sessionFlow.value = readSession()
     }
 
+    fun setThemePreset(preset: String) {
+        prefs.edit().putString("theme_preset", preset).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setDarkMode(dark: Boolean) {
+        prefs.edit().putBoolean("is_dark_mode", dark).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setGlassIntensity(value: Float) {
+        prefs.edit().putFloat("glass_intensity", value.coerceIn(0.2f, 1.0f)).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setCornerStyle(style: String) {
+        prefs.edit().putString("corner_style", style).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setAnimateBackground(animate: Boolean) {
+        prefs.edit().putBoolean("animate_bg", animate).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setCustomAccentHex(hex: String) {
+        prefs.edit().putString("custom_accent_hex", hex).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setNotifTheme(theme: String) {
+        prefs.edit().putString("notif_theme", theme).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setStudyDurations(workMinutes: Int, breakMinutes: Int) {
+        prefs.edit()
+            .putInt("study_work_min", workMinutes.coerceIn(5, 120))
+            .putInt("study_break_min", breakMinutes.coerceIn(1, 45))
+            .apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun addStudyMinutesToday(todayIso: String, deltaMin: Int) {
+        val current = current()
+        val prev = if (current.studyTodayDate == todayIso) current.studyTodayMinutes else 0
+        prefs.edit()
+            .putString("study_today_date", todayIso)
+            .putInt("study_today_min", prev + deltaMin.coerceAtLeast(0))
+            .apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setSavedMixesJson(jsonStr: String) {
+        prefs.edit().putString("saved_mixes_json", jsonStr).apply()
+        _sessionFlow.value = readSession()
+    }
+
     fun clearAuthKeepDeviceSettings() {
         prefs.edit()
             .remove("access_token")
@@ -209,7 +341,9 @@ class SessionPrefs(context: Context) {
             .remove("family_id")
             .remove("member_id")
             .remove("display_name")
+            .remove("birth_date")
             .putString("gender", "male")
+            .putString("member_type", "member")
             .apply()
         _sessionFlow.value = readSession()
     }
