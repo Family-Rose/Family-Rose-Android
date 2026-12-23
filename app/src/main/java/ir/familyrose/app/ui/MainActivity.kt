@@ -131,6 +131,8 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
     val pendingSync by repo.observePendingSyncCount().collectAsState(initial = 0)
     val totalLoggedPrayers by repo.observeTotalLoggedPrayers().collectAsState(initial = 0)
     val onTimeLoggedPrayers by repo.observeOnTimePrayers().collectAsState(initial = 0)
+    val weekAgoIso = remember(todayIso) { PersianDateUtil.todayLocal().minusDays(6).toString() }
+    val recentPrayerLogs by repo.observePrayersSince(weekAgoIso).collectAsState(initial = emptyList())
     val adhanPlaying by AdhanAudioPlayer.isPlaying.collectAsState()
 
     var isOnline by remember { mutableStateOf(checkOnline(context)) }
@@ -247,6 +249,7 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                             session = session,
                             totalLoggedPrayers = totalLoggedPrayers,
                             onTimeLoggedPrayers = onTimeLoggedPrayers,
+                            recentPrayerLogs = recentPrayerLogs,
                             onUpdateLifetimeBaseline = { app.sessionPrefs.setLifetimePrayersBaseline(it) },
                             onUpdateQadaInitial = { app.sessionPrefs.setQadaInitialTotal(it) },
                             tasks = tasks,

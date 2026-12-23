@@ -6,6 +6,7 @@ import ir.familyrose.app.data.remote.SupabaseApi
 import ir.familyrose.app.data.remote.SupabaseHttpException
 import ir.familyrose.app.data.remote.WeatherApi
 import ir.familyrose.app.service.CalendarStatusService
+import ir.familyrose.app.widget.FamilyRoseWidget
 import ir.familyrose.app.util.CityInfo
 import ir.familyrose.app.util.PersianDateUtil
 import ir.familyrose.app.util.PrayerSlot
@@ -35,6 +36,7 @@ class SyncRepository(
     fun observePrayers(dateIso: String): Flow<List<PrayerLogEntity>> = prayerDao.observeForDate(dateIso)
     fun observeTotalLoggedPrayers(): Flow<Int> = prayerDao.observeTotalLoggedPrayers()
     fun observeOnTimePrayers(): Flow<Int> = prayerDao.observeOnTimePrayers()
+    fun observePrayersSince(startDateIso: String): Flow<List<PrayerLogEntity>> = prayerDao.observePrayersSince(startDateIso)
     fun observeDayMode(dateIso: String): Flow<WorshipDayModeEntity?> = prayerDao.observeDayMode(dateIso)
     fun observeQadaBank(): Flow<List<QadaBankEntity>> = prayerDao.observeQadaBank()
     fun observeFasting(dateIso: String): Flow<FastingLogEntity?> = prayerDao.observeFasting(dateIso)
@@ -280,6 +282,7 @@ class SyncRepository(
             put("points_awarded", pts)
         }
         enqueueAndSync("prayer_logs", "PRAYER_UPSERT", id, payload)
+        FamilyRoseWidget.refreshAll(context)
     }
 
     suspend fun setDayMode(dateIso: String, mode: String) {

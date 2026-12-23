@@ -29,6 +29,7 @@ fun DailyWorshipSlide(
     session: UserSession,
     totalLoggedPrayers: Int = 0,
     onTimeLoggedPrayers: Int = 0,
+    recentPrayerLogs: List<PrayerLogEntity> = emptyList(),
     onUpdateLifetimeBaseline: (Int) -> Unit = {},
     onUpdateQadaInitial: (Int) -> Unit = {},
     tasks: List<TaskEntity>,
@@ -99,6 +100,7 @@ fun DailyWorshipSlide(
                 session = session,
                 totalLoggedPrayers = totalLoggedPrayers,
                 onTimeLoggedPrayers = onTimeLoggedPrayers,
+                recentPrayerLogs = recentPrayerLogs,
                 onUpdateLifetimeBaseline = onUpdateLifetimeBaseline,
                 todayIso = todayIso,
                 prayerTimes = prayerTimes,
@@ -136,6 +138,7 @@ private fun PrayersAndTasksSubSlide(
     session: UserSession,
     totalLoggedPrayers: Int,
     onTimeLoggedPrayers: Int,
+    recentPrayerLogs: List<PrayerLogEntity>,
     onUpdateLifetimeBaseline: (Int) -> Unit,
     todayIso: String,
     prayerTimes: DailyPrayerTimes,
@@ -159,6 +162,17 @@ private fun PrayersAndTasksSubSlide(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
+        item {
+            PrayerConstellationCard(
+                todayLogs = prayerLogs,
+                recentLogs = recentPrayerLogs,
+                onQuickTapSlot = { slot ->
+                    val current = prayerLogs.firstOrNull { it.prayerName == slot.key }?.status
+                    val next = if (current == "on_time") "completed" else "on_time"
+                    onSetPrayerStatus(slot, next)
+                }
+            )
+        }
         item {
             LifetimePrayerJarCard(
                 totalLogged = totalLoggedPrayers,

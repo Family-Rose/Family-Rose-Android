@@ -50,6 +50,9 @@ interface PrayerDao {
     @Query("SELECT COUNT(*) FROM prayer_logs WHERE status = 'on_time'")
     fun observeOnTimePrayers(): Flow<Int>
 
+    @Query("SELECT * FROM prayer_logs WHERE prayerDate >= :startDateIso ORDER BY prayerDate ASC")
+    fun observePrayersSince(startDateIso: String): Flow<List<PrayerLogEntity>>
+
     @Query("SELECT COUNT(*) FROM prayer_logs WHERE status IN ('on_time', 'completed', 'qada')")
     suspend fun countTotalLoggedPrayersOnce(): Int
 
