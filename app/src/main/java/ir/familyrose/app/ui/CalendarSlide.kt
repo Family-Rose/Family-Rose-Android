@@ -42,7 +42,9 @@ fun CalendarSlide(
         isRecurring: Boolean,
         notifyEnabled: Boolean
     ) -> Unit,
-    onDeletePersonalEvent: (String) -> Unit
+    onDeletePersonalEvent: (String) -> Unit,
+    onOpenReligiousDues: () -> Unit = {},
+    onPreviewGreeting: () -> Unit = {}
 ) {
     val todayLocal = remember { PersianDateUtil.todayLocal() }
     val todayTriple = remember(todayLocal, session.hijriOffsetDays) {
@@ -57,8 +59,8 @@ fun CalendarSlide(
     val selectedTriple = remember(selectedDate, session.hijriOffsetDays) {
         PersianDateUtil.tripleFor(selectedDate, session.hijriOffsetDays)
     }
-    val todayPrayers = remember(todayLocal, session.cityLat, session.cityLon) {
-        PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon)
+    val todayPrayers = remember(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes) {
+        PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes)
     }
 
     val monthLength = remember(viewYear, viewMonth) {
@@ -168,6 +170,25 @@ fun CalendarSlide(
                                 color = AppColors.Text
                             )
                         }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenReligiousDues,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("💰 سال خمسی و زکات", fontSize = 11.sp, color = AppColors.Amber)
+                    }
+                    OutlinedButton(
+                        onClick = onPreviewGreeting,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("✨ کارت تبریک امروز", fontSize = 11.sp, color = AppColors.Rose)
                     }
                 }
             }

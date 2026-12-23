@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ir.familyrose.app.FamilyRoseApp
 import ir.familyrose.app.service.AdhanAudioPlayer
+import ir.familyrose.app.service.AdhanPlaybackService
 import ir.familyrose.app.service.CalendarStatusService
 import ir.familyrose.app.util.AdhanTrack
 import ir.familyrose.app.util.AudioCatalog
@@ -96,14 +97,16 @@ class AdhanActivity : ComponentActivity(), SensorEventListener {
 
         setContent {
             ProvideRoseTheme(session) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    AdhanScreen(
-                        app = app,
-                        slot = slot,
-                        azimuthDeg = azimuthDeg,
-                        hasCompass = hasCompass,
-                        onClose = { finish() }
-                    )
+                MaterialTheme(typography = FamilyRoseTypography) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        AdhanScreen(
+                            app = app,
+                            slot = slot,
+                            azimuthDeg = azimuthDeg,
+                            hasCompass = hasCompass,
+                            onClose = { finish() }
+                        )
+                    }
                 }
             }
         }
@@ -264,7 +267,7 @@ private fun AdhanScreen(
                 }
                 IconButton(
                     onClick = {
-                        AdhanAudioPlayer.stop()
+                        AdhanPlaybackService.stop(context)
                         onClose()
                     },
                     modifier = Modifier
@@ -420,7 +423,7 @@ private fun AdhanScreen(
             ) {
                 Button(
                     onClick = {
-                        AdhanAudioPlayer.stop()
+                        AdhanPlaybackService.stop(context)
                         scope.launch {
                             app.repository.setPrayerStatus(todayIso, slot, "on_time")
                             onClose()
@@ -438,7 +441,7 @@ private fun AdhanScreen(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = {
-                            AdhanAudioPlayer.stop()
+                            AdhanPlaybackService.stop(context)
                             onClose()
                         },
                         modifier = Modifier.weight(1f).height(44.dp),
@@ -448,7 +451,7 @@ private fun AdhanScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            AdhanAudioPlayer.stop()
+                            AdhanPlaybackService.stop(context)
                             CalendarStatusService.scheduleSnoozeAdhan(context, slot, 15)
                             onClose()
                         },

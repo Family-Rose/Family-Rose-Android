@@ -42,6 +42,7 @@ import ir.familyrose.app.util.DailyPrayerTimes
 import ir.familyrose.app.util.PersianDateUtil
 import ir.familyrose.app.util.PrayerSlot
 import ir.familyrose.app.util.PrayerTimeCalculator
+import ir.familyrose.app.util.ReligiousDuesUtil
 import ir.familyrose.app.util.TripleDateInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ object AdhanAudioPlayer {
     private var player: MediaPlayer? = null
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
+    var onCompletionCallback: (() -> Unit)? = null
 
     fun playTrack(context: Context, trackId: String?, customUriStr: String?) {
         StudyAmbientManager.pauseForAdhan(context)
@@ -94,6 +96,9 @@ object AdhanAudioPlayer {
                     if (player === it) {
                         player = null
                         _isPlaying.value = false
+                        val cb = onCompletionCallback
+                        onCompletionCallback = null
+                        cb?.invoke()
                     }
                 }
             }
@@ -128,6 +133,9 @@ object AdhanAudioPlayer {
                     if (player === it) {
                         player = null
                         _isPlaying.value = false
+                        val cb = onCompletionCallback
+                        onCompletionCallback = null
+                        cb?.invoke()
                     }
                 }
             }
@@ -206,7 +214,7 @@ class CalendarStatusService : Service() {
     ): Notification {
         val todayLocal = PersianDateUtil.todayLocal()
         val triple = PersianDateUtil.tripleFor(todayLocal, session.hijriOffsetDays)
-        val times = PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon)
+        val times = PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes)
         val nowTime = LocalTime.now(PersianDateUtil.tehranZone)
         val (nextSlot, nextTime) = times.nextPrayer(nowTime)
         val progressPct = computePrayerProgress(times, nowTime)
@@ -482,6 +490,7 @@ class CalendarStatusService : Service() {
             } else {
                 scheduleDailyPrayerAlarms(context, app.sessionPrefs.current())
                 scheduleMorningOccasionAlarm(context)
+                scheduleReligiousDueAlarm(context)
             }
         }
 
@@ -491,7 +500,9 @@ class CalendarStatusService : Service() {
             val pi = PendingIntent.getBroadcast(
                 context,
                 4699,
-                Intent(context, PrayerAlarmReceiver::class.java).putExtra("prayer_slot", slot.key),
+                Intent(context, PrayerAlarmReceiver::class.java)
+                    .putExtra("prayer_slot", slot.key)
+                    .putExtra("force_play", true),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             scheduleExactOrInexact(alarm, triggerMs, pi)
@@ -526,6 +537,35 @@ class CalendarStatusService : Service() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             scheduleExactOrInexact(alarm, triggerMs, pi)
+            scheduleReligiousDueAlarm(context)
+        }
+
+        fun scheduleReligiousDueAlarm(context: Context) {
+            val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+            val now = LocalDateTime.now(PersianDateUtil.tehranZone)
+            var target = now.toLocalDate().atTime(9, 15)
+            if (!target.isAfter(now)) target = target.plusDays(1)
+            val triggerMs = target.atZone(PersianDateUtil.tehranZone).toInstant().toEpochMilli()
+            val pi = PendingIntent.getBroadcast(
+                context, 4098,
+                Intent(context, ReligiousDueAlarmReceiver::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            scheduleExactOrInexact(alarm, triggerMs, pi)
+        }
+
+        fun scheduleFollowUpSnooze(context: Context, slot: PrayerSlot, dateIso: String, minutes: Int) {
+            val alarm = context.getSystemService(AlarmManager::class.java) ?: return
+            val triggerMs = System.currentTimeMillis() + minutes * 60_000L
+            val pi = PendingIntent.getBroadcast(
+                context,
+                4290 + slot.ordinal,
+                Intent(context, PrayerFollowUpReceiver::class.java)
+                    .putExtra("prayer_slot", slot.key)
+                    .putExtra("prayer_date", dateIso),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            scheduleExactOrInexact(alarm, triggerMs, pi)
         }
 
         fun scheduleDailyPrayerAlarms(context: Context, session: UserSession) {
@@ -533,8 +573,8 @@ class CalendarStatusService : Service() {
             val now = LocalDateTime.now(PersianDateUtil.tehranZone)
             val today = now.toLocalDate()
             val tomorrow = today.plusDays(1)
-            val todayTimes = PrayerTimeCalculator.calculate(today, session.cityLat, session.cityLon)
-            val tomorrowTimes = PrayerTimeCalculator.calculate(tomorrow, session.cityLat, session.cityLon)
+            val todayTimes = PrayerTimeCalculator.calculate(today, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes)
+            val tomorrowTimes = PrayerTimeCalculator.calculate(tomorrow, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes)
 
             PrayerSlot.entries.forEachIndexed { index, slot ->
                 val todayPrayerDt = today.atTime(todayTimes.timeFor(slot))
@@ -678,59 +718,62 @@ class OccasionAlarmReceiver : BroadcastReceiver() {
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == ACTION_STOP_ADHAN) {
-            AdhanAudioPlayer.stop()
-            context.getSystemService(NotificationManager::class.java).cancel(4600)
+            AdhanPlaybackService.stop(context)
             return
         }
-        CalendarStatusService.ensureChannels(context)
         val slotKey = intent?.getStringExtra("prayer_slot") ?: PrayerSlot.DHUHR.key
+        val forcePlay = intent?.getBooleanExtra("force_play", false) ?: false
         val slot = PrayerSlot.entries.firstOrNull { it.key == slotKey } ?: PrayerSlot.DHUHR
         val app = context.applicationContext as FamilyRoseApp
         val session = app.sessionPrefs.current()
 
-        if (session.isAdhanEnabledFor(slot)) {
-            AdhanAudioPlayer.playTrack(context, session.trackIdFor(slot), session.adhanRingtoneUri)
+        if (session.isAdhanEnabledFor(slot) || forcePlay) {
+            AdhanPlaybackService.start(context, slot.key, forcePlay = forcePlay)
         }
-
-        val stopPi = PendingIntent.getBroadcast(
-            context, 4601,
-            Intent(context, PrayerAlarmReceiver::class.java).setAction(ACTION_STOP_ADHAN),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val adhanIntent = Intent(context, AdhanActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra("prayer_slot", slot.key)
-            putExtra("is_preview", false)
-        }
-        val fullScreenPi = PendingIntent.getActivity(
-            context, 4602,
-            adhanIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = NotificationCompat.Builder(context, CalendarStatusService.CHANNEL_ADHAN)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("وقت نماز ${slot.labelFa} (${session.cityNameFa})")
-            .setContentText("اکنون وقت شرعی نماز ${slot.labelFa} است — برای باز کردن صفحه اذان و قبله لمس کنید.")
-            .setColor(Color.parseColor("#D88C9A"))
-            .setColorized(true)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setAutoCancel(true)
-            .setContentIntent(fullScreenPi)
-            .addAction(0, "قطع اذان", stopPi)
-
-        if (session.adhanFullScreenEnabled) {
-            builder.setFullScreenIntent(fullScreenPi, true)
-        }
-
-        context.getSystemService(NotificationManager::class.java).notify(4600, builder.build())
         CalendarStatusService.scheduleDailyPrayerAlarms(context, session)
     }
 
     companion object {
         const val ACTION_STOP_ADHAN = "ir.familyrose.app.STOP_ADHAN"
+    }
+}
+
+class ReligiousDueAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        CalendarStatusService.ensureChannels(context)
+        val app = context.applicationContext as FamilyRoseApp
+        val s = app.sessionPrefs.current()
+        val today = PersianDateUtil.todayLocal()
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val openPi = PendingIntent.getActivity(
+            context, 4800,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        var idx = 0
+        fun maybeNotify(title: String, calendarType: String, month: Int, day: Int) {
+            val left = ReligiousDuesUtil.daysUntilNext(today, calendarType, month, day, s.hijriOffsetDays)
+            val msg = ReligiousDuesUtil.reminderLabelFor(left) ?: return
+            val notif = NotificationCompat.Builder(context, CalendarStatusService.CHANNEL_OCCASIONS)
+                .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                .setContentTitle("یادآور مالی معنوی: $title")
+                .setContentText(msg)
+                .setColor(Color.parseColor("#F59E0B"))
+                .setColorized(true)
+                .setAutoCancel(true)
+                .setContentIntent(openPi)
+                .build()
+            nm.notify(4810 + idx, notif)
+            idx++
+        }
+
+        if (s.khomsEnabled) maybeNotify("سال خمسی", "jalali", s.khomsMonth, s.khomsDay)
+        if (s.zakatFitrEnabled) maybeNotify("زکات فطره (عید فطر)", "hijri", 10, 1)
+        ReligiousDuesUtil.parseList(s.religiousDuesJson).forEach { due ->
+            maybeNotify(due.title, due.calendarType, due.month, due.day)
+        }
+        CalendarStatusService.scheduleReligiousDueAlarm(context)
     }
 }
 
@@ -749,8 +792,7 @@ class PrayerFollowUpReceiver : BroadcastReceiver() {
                 if (existing == null || existing.status == "missed") {
                     val notifId = 4700 + slot.ordinal
                     val adaPi = PendingIntent.getBroadcast(
-                        context,
-                        notifId * 10 + 1,
+                        context, notifId * 10 + 1,
                         Intent(context, PrayerActionReceiver::class.java)
                             .putExtra("prayer_slot", slot.key)
                             .putExtra("prayer_date", dateIso)
@@ -759,8 +801,7 @@ class PrayerFollowUpReceiver : BroadcastReceiver() {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
                     val qadaPi = PendingIntent.getBroadcast(
-                        context,
-                        notifId * 10 + 2,
+                        context, notifId * 10 + 2,
                         Intent(context, PrayerActionReceiver::class.java)
                             .putExtra("prayer_slot", slot.key)
                             .putExtra("prayer_date", dateIso)
@@ -768,22 +809,46 @@ class PrayerFollowUpReceiver : BroadcastReceiver() {
                             .putExtra("notif_id", notifId),
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
+                    val snoozePi = PendingIntent.getBroadcast(
+                        context, notifId * 10 + 3,
+                        Intent(context, PrayerActionReceiver::class.java)
+                            .putExtra("prayer_slot", slot.key)
+                            .putExtra("prayer_date", dateIso)
+                            .putExtra("status", "snooze")
+                            .putExtra("notif_id", notifId),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
                     val openPi = PendingIntent.getActivity(
                         context, notifId,
-                        Intent(context, MainActivity::class.java),
+                        Intent(context, MainActivity::class.java).putExtra("open_tab", 2),
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
 
+                    val (cStart, cEnd, cAccent, title, body) = warmFollowUpTheme(slot)
+                    val bgBmp = renderRoundedGradient(720, 260, cStart, cEnd, cAccent)
+                    val stickerBmp = renderPrayerSticker(slot, cAccent)
+
+                    val customView = RemoteViews(context.packageName, R.layout.notif_prayer_followup).apply {
+                        setImageViewBitmap(R.id.followup_bg, bgBmp)
+                        setImageViewBitmap(R.id.followup_sticker, stickerBmp)
+                        setTextViewText(R.id.followup_title, title)
+                        setTextViewText(R.id.followup_body, body)
+                        setOnClickPendingIntent(R.id.followup_btn_done, adaPi)
+                        setOnClickPendingIntent(R.id.followup_btn_qada, qadaPi)
+                        setOnClickPendingIntent(R.id.followup_btn_snooze, snoozePi)
+                    }
+
                     val notif = NotificationCompat.Builder(context, CalendarStatusService.CHANNEL_PRAYER_CHECK)
                         .setSmallIcon(android.R.drawable.ic_popup_reminder)
-                        .setContentTitle("نماز ${slot.labelFa} را خواندید؟")
-                        .setContentText("۳۰ دقیقه از وقت نماز ${slot.labelFa} گذشت — همین‌جا ثبت کنید:")
-                        .setColor(Color.parseColor("#D88C9A"))
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setCustomContentView(customView)
+                        .setCustomBigContentView(customView)
+                        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                        .setColor(cStart)
                         .setColorized(true)
                         .setAutoCancel(true)
                         .setContentIntent(openPi)
-                        .addAction(0, "اداء خواندم", adaPi)
-                        .addAction(0, "قضا شد", qadaPi)
                         .build()
 
                     context.getSystemService(NotificationManager::class.java).notify(notifId, notif)
@@ -791,6 +856,77 @@ class PrayerFollowUpReceiver : BroadcastReceiver() {
             }
             pending.finish()
         }
+    }
+
+    private data class WarmFollowUp(val start: Int, val end: Int, val accent: Int, val title: String, val body: String)
+
+    private fun warmFollowUpTheme(slot: PrayerSlot): WarmFollowUp = when (slot) {
+        PrayerSlot.FAJR -> WarmFollowUp(
+            Color.parseColor("#142342"), Color.parseColor("#2B3D6B"), Color.parseColor("#38BDF8"),
+            "صبح بخیر رفیق! 🌤️ نماز صبحت رو خوندی؟",
+            "یه تیک بزن تا اولین دونهٔ طلایی امروز بره توی کوزهٔ نمازت ✨"
+        )
+        PrayerSlot.DHUHR -> WarmFollowUp(
+            Color.parseColor("#10303B"), Color.parseColor("#1D4E4F"), Color.parseColor("#FBBF24"),
+            "یه مکث قشنگ وسط روز ☀️ نماز ظهرت خونده شد؟",
+            "چند دقیقه استراحت معنوی و بعد با انرژی بیشتر ادامه بده 💛"
+        )
+        PrayerSlot.ASR -> WarmFollowUp(
+            Color.parseColor("#3D2412"), Color.parseColor("#5C3317"), Color.parseColor("#FB923C"),
+            "عصرت بخیر! 🧡 نماز عصرت رو خوندی؟",
+            "دلگرمی امروزت همین لحظه‌های آرومیه — تیکش رو بزن"
+        )
+        PrayerSlot.MAGHRIB -> WarmFollowUp(
+            Color.parseColor("#331336"), Color.parseColor("#6B2142"), Color.parseColor("#F472B6"),
+            "غروبِ قشنگ رسیده 🌅 نماز مغربت رو خوندی؟",
+            "نفس عمیق بکش و خستگی روز رو بذار زمین؛ ما همراهتیم 🌹"
+        )
+        PrayerSlot.ISHA -> WarmFollowUp(
+            Color.parseColor("#121738"), Color.parseColor("#2E1D4F"), Color.parseColor("#A78BFA"),
+            "شبت آروم 🌙 نماز عشاء رو خوندی؟",
+            "بذار دلت امشب با آرامش و یه دونهٔ نورانی دیگه بخوابه ⭐"
+        )
+    }
+
+    private fun renderRoundedGradient(w: Int, h: Int, start: Int, end: Int, accent: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val rect = RectF(0f, 0f, w.toFloat(), h.toFloat())
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), start, end, Shader.TileMode.CLAMP)
+        }
+        c.drawRoundRect(rect, 28f, 28f, p)
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            color = Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent))
+        }
+        c.drawRoundRect(RectF(2f, 2f, w - 2f, h - 2f), 28f, 28f, stroke)
+        return bmp
+    }
+
+    private fun renderPrayerSticker(slot: PrayerSlot, accent: Int): Bitmap {
+        val size = 128
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(65, Color.red(accent), Color.green(accent), Color.blue(accent))
+        }
+        c.drawCircle(size / 2f, size / 2f, 58f, bg)
+        val emoji = when (slot) {
+            PrayerSlot.FAJR -> "🌤"
+            PrayerSlot.DHUHR -> "☀"
+            PrayerSlot.ASR -> "🧡"
+            PrayerSlot.MAGHRIB -> "🌅"
+            PrayerSlot.ISHA -> "🌙"
+        }
+        val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = 54f
+        }
+        val y = (size / 2f) - ((tp.descent() + tp.ascent()) / 2f)
+        c.drawText(emoji, size / 2f, y, tp)
+        return bmp
     }
 }
 
@@ -812,7 +948,11 @@ class PrayerActionReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
-                app.repository.setPrayerStatus(dateIso, slot, status)
+                if (status == "snooze") {
+                    CalendarStatusService.scheduleFollowUpSnooze(context, slot, dateIso, 15)
+                } else {
+                    app.repository.setPrayerStatus(dateIso, slot, status)
+                }
                 context.getSystemService(NotificationManager::class.java).cancel(notifId)
             }
             pending.finish()

@@ -159,6 +159,86 @@ fun SettingsDialog(
                     sessionPrefs.setAdhanFullScreen(it)
                 }
 
+                // Android 14+ Full-Screen Intent permission check + Xiaomi guidance
+                val nm = context.getSystemService(android.app.NotificationManager::class.java)
+                val needsFsiPerm = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    nm?.canUseFullScreenIntent() == false
+                if (needsFsiPerm) {
+                    Button(
+                        onClick = {
+                            val i = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                data = Uri.parse("package:${context.packageName}")
+                            }
+                            runCatching { context.startActivity(i) }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.amber),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("فعال‌سازی مجوز صفحهٔ تمام‌صفحه اذان", color = Color(0xFF1F1604), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                }
+                if (Build.MANUFACTURER.equals("xiaomi", ignoreCase = true) ||
+                    Build.MANUFACTURER.equals("redmi", ignoreCase = true) ||
+                    Build.MANUFACTURER.equals("poco", ignoreCase = true)
+                ) {
+                    Text(
+                        "نکته برای شیائومی/پوکو: در اطلاعات اپ → مجوزهای دیگر، گزینه‌های «نمایش روی صفحهٔ قفل» و «پنجرهٔ بازشو در پس‌زمینه» را فعال کنید.",
+                        fontSize = 10.sp,
+                        color = palette.amber
+                    )
+                }
+
+                // BadSaba-style Smart Screen-Aware Adhan Playback Mode
+                Text("زمان پخش صدای اذان:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.accent)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        "screen_off_only" to "فقط وقتی صفحه خاموش/قفل است (مثل بادصبا)",
+                        "always" to "همیشه اذان پخش کن",
+                        "silent_notif" to "فقط اعلان بدون صدا"
+                    ).forEach { (mode, lbl) ->
+                        val active = session.adhanPlayMode == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) palette.accent.copy(alpha = 0.2f) else palette.soft)
+                                .border(1.dp, if (active) palette.accent else palette.border, RoundedCornerShape(10.dp))
+                                .clickable { sessionPrefs.setAdhanPlayMode(mode) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = active, onClick = { sessionPrefs.setAdhanPlayMode(mode) })
+                            Text(lbl, fontSize = 11.sp, color = palette.text)
+                        }
+                    }
+                }
+
+                // Manual minute offset for exact local mosque alignment
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("تنظیم دستی وقت اذان", fontSize = 12.sp, color = palette.text)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = {
+                            sessionPrefs.setAdhanTimeOffset(session.adhanTimeOffsetMinutes - 1)
+                            CalendarStatusService.scheduleDailyPrayerAlarms(context, sessionPrefs.current())
+                            CalendarStatusService.refreshIfEnabled(context)
+                        }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(30.dp)) { Text("-") }
+                        Text("${PersianDateUtil.toFaDigits(session.adhanTimeOffsetMinutes)} دقیقه", fontSize = 12.sp, color = palette.accent)
+                        OutlinedButton(onClick = {
+                            sessionPrefs.setAdhanTimeOffset(session.adhanTimeOffsetMinutes + 1)
+                            CalendarStatusService.scheduleDailyPrayerAlarms(context, sessionPrefs.current())
+                            CalendarStatusService.refreshIfEnabled(context)
+                        }, contentPadding = PaddingValues(0.dp), modifier = Modifier.size(30.dp)) { Text("+") }
+                    }
+                }
+
+                SettingSwitch("کارت تبریک تمام‌صفحه در مناسبت‌ها (یلدا، نوروز، تولد)", session.occasionGreetingPopupEnabled) {
+                    sessionPrefs.setOccasionGreetingPopup(it)
+                }
+
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     PrayerSlot.entries.forEach { slot ->
                         val on = session.isAdhanEnabledFor(slot)

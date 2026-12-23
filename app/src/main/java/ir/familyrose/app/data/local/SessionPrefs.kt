@@ -33,11 +33,25 @@ data class UserSession(
     val adhanTrackId: String = "adhan_iran",
     val fajrAdhanTrackId: String = "adhan_afasy_fajr",
     val adhanFullScreenEnabled: Boolean = true,
+    val adhanPlayMode: String = "screen_off_only", // screen_off_only | always | silent_notif
+    val adhanTimeOffsetMinutes: Int = 0,
     val adhanFajr: Boolean = true,
     val adhanDhuhr: Boolean = true,
     val adhanAsr: Boolean = false,
     val adhanMaghrib: Boolean = true,
     val adhanIsha: Boolean = false,
+    // Lifetime Prayer Jar & Qada Vessel
+    val lifetimePrayersBaseline: Int = 0,
+    val qadaInitialTotal: Int = 0,
+    // Occasion Greeting Card
+    val occasionGreetingPopupEnabled: Boolean = true,
+    val lastGreetingShownDate: String = "",
+    // Religious Financial Year (Khoms / Zakat / Custom Dues)
+    val khomsEnabled: Boolean = false,
+    val khomsMonth: Int = 12,
+    val khomsDay: Int = 28,
+    val zakatFitrEnabled: Boolean = true,
+    val religiousDuesJson: String = "[]",
     val weatherTemp: String = "",
     val weatherCondition: String = "",
     val weatherForecastLine: String = "",
@@ -114,11 +128,22 @@ class SessionPrefs(context: Context) {
             adhanTrackId = prefs.getString("adhan_track_id", "adhan_iran") ?: "adhan_iran",
             fajrAdhanTrackId = prefs.getString("fajr_adhan_track_id", "adhan_afasy_fajr") ?: "adhan_afasy_fajr",
             adhanFullScreenEnabled = prefs.getBoolean("adhan_fullscreen", true),
+            adhanPlayMode = prefs.getString("adhan_play_mode", "screen_off_only") ?: "screen_off_only",
+            adhanTimeOffsetMinutes = prefs.getInt("adhan_time_offset_min", 0),
             adhanFajr = prefs.getBoolean("adhan_fajr", true),
             adhanDhuhr = prefs.getBoolean("adhan_dhuhr", true),
             adhanAsr = prefs.getBoolean("adhan_asr", false),
             adhanMaghrib = prefs.getBoolean("adhan_maghrib", true),
             adhanIsha = prefs.getBoolean("adhan_isha", false),
+            lifetimePrayersBaseline = prefs.getInt("lifetime_prayers_base", 0),
+            qadaInitialTotal = prefs.getInt("qada_initial_total", 0),
+            occasionGreetingPopupEnabled = prefs.getBoolean("occasion_greeting_popup", true),
+            lastGreetingShownDate = prefs.getString("last_greeting_date", "") ?: "",
+            khomsEnabled = prefs.getBoolean("khoms_enabled", false),
+            khomsMonth = prefs.getInt("khoms_month", 12),
+            khomsDay = prefs.getInt("khoms_day", 28),
+            zakatFitrEnabled = prefs.getBoolean("zakat_fitr_enabled", true),
+            religiousDuesJson = prefs.getString("religious_dues_json", "[]") ?: "[]",
             weatherTemp = prefs.getString("weather_temp", "") ?: "",
             weatherCondition = prefs.getString("weather_cond", "") ?: "",
             weatherForecastLine = prefs.getString("weather_forecast", "") ?: "",
@@ -249,6 +274,55 @@ class SessionPrefs(context: Context) {
 
     fun setAdhanFullScreen(enabled: Boolean) {
         prefs.edit().putBoolean("adhan_fullscreen", enabled).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setAdhanPlayMode(mode: String) {
+        prefs.edit().putString("adhan_play_mode", mode).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setAdhanTimeOffset(minutes: Int) {
+        prefs.edit().putInt("adhan_time_offset_min", minutes.coerceIn(-15, 15)).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setLifetimePrayersBaseline(count: Int) {
+        prefs.edit().putInt("lifetime_prayers_base", count.coerceAtLeast(0)).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setQadaInitialTotal(count: Int) {
+        prefs.edit().putInt("qada_initial_total", count.coerceAtLeast(0)).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setOccasionGreetingPopup(enabled: Boolean) {
+        prefs.edit().putBoolean("occasion_greeting_popup", enabled).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setLastGreetingShownDate(isoDate: String) {
+        prefs.edit().putString("last_greeting_date", isoDate).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setKhomsConfig(enabled: Boolean, month: Int, day: Int) {
+        prefs.edit()
+            .putBoolean("khoms_enabled", enabled)
+            .putInt("khoms_month", month.coerceIn(1, 12))
+            .putInt("khoms_day", day.coerceIn(1, 30))
+            .apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setZakatFitrEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("zakat_fitr_enabled", enabled).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setReligiousDuesJson(jsonStr: String) {
+        prefs.edit().putString("religious_dues_json", jsonStr).apply()
         _sessionFlow.value = readSession()
     }
 

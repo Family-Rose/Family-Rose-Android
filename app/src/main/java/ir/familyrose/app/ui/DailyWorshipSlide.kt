@@ -27,6 +27,10 @@ import ir.familyrose.app.util.PrayerTimeCalculator
 @Composable
 fun DailyWorshipSlide(
     session: UserSession,
+    totalLoggedPrayers: Int = 0,
+    onTimeLoggedPrayers: Int = 0,
+    onUpdateLifetimeBaseline: (Int) -> Unit = {},
+    onUpdateQadaInitial: (Int) -> Unit = {},
     tasks: List<TaskEntity>,
     prayerLogs: List<PrayerLogEntity>,
     dayMode: WorshipDayModeEntity?,
@@ -48,8 +52,8 @@ fun DailyWorshipSlide(
     var subTab by remember { mutableIntStateOf(0) } // 0=Prayers & Tasks, 1=Chellehs, 2=Qada & Fasting
     val todayLocal = remember { PersianDateUtil.todayLocal() }
     val todayIso = remember(todayLocal) { PersianDateUtil.todayIso() }
-    val prayerTimes = remember(todayLocal, session.cityLat, session.cityLon) {
-        PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon)
+    val prayerTimes = remember(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes) {
+        PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes)
     }
 
     Column(
@@ -93,6 +97,9 @@ fun DailyWorshipSlide(
         when (subTab) {
             0 -> PrayersAndTasksSubSlide(
                 session = session,
+                totalLoggedPrayers = totalLoggedPrayers,
+                onTimeLoggedPrayers = onTimeLoggedPrayers,
+                onUpdateLifetimeBaseline = onUpdateLifetimeBaseline,
                 todayIso = todayIso,
                 prayerTimes = prayerTimes,
                 prayerLogs = prayerLogs,
@@ -113,6 +120,8 @@ fun DailyWorshipSlide(
             )
             2 -> QadaAndFastingSubSlide(
                 qadaBank = qadaBank,
+                qadaInitialTotal = session.qadaInitialTotal,
+                onUpdateQadaInitial = onUpdateQadaInitial,
                 fastingType = fasting?.fastType ?: "none",
                 onAdjustQada = onAdjustQada,
                 onFullQadaDay = onFullQadaDay,
@@ -125,6 +134,9 @@ fun DailyWorshipSlide(
 @Composable
 private fun PrayersAndTasksSubSlide(
     session: UserSession,
+    totalLoggedPrayers: Int,
+    onTimeLoggedPrayers: Int,
+    onUpdateLifetimeBaseline: (Int) -> Unit,
     todayIso: String,
     prayerTimes: DailyPrayerTimes,
     prayerLogs: List<PrayerLogEntity>,
@@ -147,6 +159,14 @@ private fun PrayersAndTasksSubSlide(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
+        item {
+            LifetimePrayerJarCard(
+                totalLogged = totalLoggedPrayers,
+                onTimeLogged = onTimeLoggedPrayers,
+                baselineCount = session.lifetimePrayersBaseline,
+                onUpdateBaseline = onUpdateLifetimeBaseline
+            )
+        }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 modes.forEach { (id, lbl) ->
@@ -392,6 +412,8 @@ private fun ChellehsSubSlide(
 @Composable
 private fun QadaAndFastingSubSlide(
     qadaBank: List<QadaBankEntity>,
+    qadaInitialTotal: Int,
+    onUpdateQadaInitial: (Int) -> Unit,
     fastingType: String,
     onAdjustQada: (PrayerSlot, Int) -> Unit,
     onFullQadaDay: () -> Unit,
@@ -404,6 +426,13 @@ private fun QadaAndFastingSubSlide(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
+        item {
+            QadaEmptyingVesselCard(
+                remainingTotal = totalQada,
+                initialTotal = qadaInitialTotal,
+                onUpdateInitial = onUpdateQadaInitial
+            )
+        }
         item {
             Column(
                 modifier = Modifier

@@ -44,6 +44,15 @@ interface PrayerDao {
     @Query("SELECT * FROM prayer_logs WHERE prayerDate = :dateIso AND prayerName = :prayerName LIMIT 1")
     suspend fun getForDateAndPrayer(dateIso: String, prayerName: String): PrayerLogEntity?
 
+    @Query("SELECT COUNT(*) FROM prayer_logs WHERE status IN ('on_time', 'completed', 'qada')")
+    fun observeTotalLoggedPrayers(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM prayer_logs WHERE status = 'on_time'")
+    fun observeOnTimePrayers(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM prayer_logs WHERE status IN ('on_time', 'completed', 'qada')")
+    suspend fun countTotalLoggedPrayersOnce(): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: PrayerLogEntity)
 

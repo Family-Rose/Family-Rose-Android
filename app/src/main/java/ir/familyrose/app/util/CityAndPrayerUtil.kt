@@ -107,7 +107,7 @@ object PrayerTimeCalculator {
     private const val SUNRISE_ANGLE = 0.833
     private const val TZ_HOURS = 3.5
 
-    fun calculate(date: LocalDate, lat: Double, lon: Double): DailyPrayerTimes {
+    fun calculate(date: LocalDate, lat: Double, lon: Double, offsetMinutes: Int = 0): DailyPrayerTimes {
         val jd = julianDate(date.year, date.monthValue, date.dayOfMonth) - lon / (15.0 * 24.0)
         val (decl, eqt) = sunPosition(jd + 0.5)
         val dhuhrHours = 12.0 + TZ_HOURS - lon / 15.0 - eqt
@@ -120,14 +120,15 @@ object PrayerTimeCalculator {
         val maghribH = dhuhrHours + hourAngle(lat, decl, -MAGHRIB_ANGLE)
         val ishaH = dhuhrHours + hourAngle(lat, decl, -ISHA_ANGLE)
 
+        val delta = offsetMinutes.toLong()
         return DailyPrayerTimes(
             date = date,
-            fajr = hoursToLocalTime(fajrH),
-            sunrise = hoursToLocalTime(sunriseH),
-            dhuhr = hoursToLocalTime(dhuhrHours),
-            asr = hoursToLocalTime(asrH),
-            maghrib = hoursToLocalTime(if (maghribH > sunsetH) maghribH else sunsetH + 0.25),
-            isha = hoursToLocalTime(ishaH)
+            fajr = hoursToLocalTime(fajrH).plusMinutes(delta),
+            sunrise = hoursToLocalTime(sunriseH).plusMinutes(delta),
+            dhuhr = hoursToLocalTime(dhuhrHours).plusMinutes(delta),
+            asr = hoursToLocalTime(asrH).plusMinutes(delta),
+            maghrib = hoursToLocalTime(if (maghribH > sunsetH) maghribH else sunsetH + 0.25).plusMinutes(delta),
+            isha = hoursToLocalTime(ishaH).plusMinutes(delta)
         )
     }
 

@@ -40,6 +40,8 @@ import androidx.core.content.ContextCompat
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import ir.familyrose.app.FamilyRoseApp
+import ir.familyrose.app.service.AdhanAudioPlayer
+import ir.familyrose.app.service.AdhanPlaybackService
 import ir.familyrose.app.service.CalendarStatusService
 import ir.familyrose.app.util.PersianDateUtil
 import kotlinx.coroutines.launch
@@ -62,6 +64,7 @@ class MainActivity : ComponentActivity() {
             ProvideRoseTheme(session) {
                 val palette = LocalRosePalette.current
                 MaterialTheme(
+                    typography = FamilyRoseTypography,
                     colorScheme = if (palette.isDark) {
                         darkColorScheme(
                             background = palette.bg,
@@ -126,11 +129,30 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
     val discLogs by repo.observeDisciplineLogs().collectAsState(initial = emptyList())
     val personalEvents by repo.observePersonalEvents().collectAsState(initial = emptyList())
     val pendingSync by repo.observePendingSyncCount().collectAsState(initial = 0)
+    val totalLoggedPrayers by repo.observeTotalLoggedPrayers().collectAsState(initial = 0)
+    val onTimeLoggedPrayers by repo.observeOnTimePrayers().collectAsState(initial = 0)
+    val adhanPlaying by AdhanAudioPlayer.isPlaying.collectAsState()
 
     var isOnline by remember { mutableStateOf(checkOnline(context)) }
     var showSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
+    var showReligiousDues by remember { mutableStateOf(false) }
+    var activeGreeting by remember { mutableStateOf<GreetingCardData?>(null) }
+
+    val todayTriple = remember(todayIso, session.hijriOffsetDays) {
+        PersianDateUtil.tripleFor(PersianDateUtil.todayLocal(), session.hijriOffsetDays)
+    }
+
+    LaunchedEffect(personalEvents, session.occasionGreetingPopupEnabled, todayIso) {
+        if (session.occasionGreetingPopupEnabled && session.lastGreetingShownDate != todayIso) {
+            val g = resolveTodayGreeting(todayTriple, personalEvents)
+            if (g != null) {
+                activeGreeting = g
+                app.sessionPrefs.setLastGreetingShownDate(todayIso)
+            }
+        }
+    }
 
     val notifLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -206,7 +228,11 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                             onAddPersonalEvent = { title, cat, calType, m, d, y, color, rec, notify ->
                                 scope.launch { repo.addPersonalEvent(title, cat, calType, m, d, y, color, rec, notify) }
                             },
-                            onDeletePersonalEvent = { id -> scope.launch { repo.deletePersonalEvent(id) } }
+                            onDeletePersonalEvent = { id -> scope.launch { repo.deletePersonalEvent(id) } },
+                            onOpenReligiousDues = { showReligiousDues = true },
+                            onPreviewGreeting = {
+                                activeGreeting = resolveTodayGreeting(todayTriple, personalEvents) ?: previewGreeting("yalda")
+                            }
                         )
                         1 -> DisciplineMatrixSlide(
                             rows = discRows,
@@ -219,6 +245,10 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                         )
                         2 -> DailyWorshipSlide(
                             session = session,
+                            totalLoggedPrayers = totalLoggedPrayers,
+                            onTimeLoggedPrayers = onTimeLoggedPrayers,
+                            onUpdateLifetimeBaseline = { app.sessionPrefs.setLifetimePrayersBaseline(it) },
+                            onUpdateQadaInitial = { app.sessionPrefs.setQadaInitialTotal(it) },
                             tasks = tasks,
                             prayerLogs = prayerLogs,
                             dayMode = dayMode,
@@ -330,6 +360,26 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                 }
             }
 
+            // Global Stop-Adhan Banner (visible on ANY slide while Adhan plays!)
+            if (adhanPlaying) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 74.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF991B1B))
+                        .clickable { AdhanPlaybackService.stop(context) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🔊 اذان در حال پخش است...", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("خاموش کردن", color = Color(0xFFFDE68A), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+
             // Floating Liquid Glass Bottom Dock (4 Slides)
             GlissePill(
                 isChrome = true,
@@ -409,6 +459,21 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
             session = session,
             repo = repo,
             onDismiss = { showAccount = false }
+        )
+    }
+
+    if (showReligiousDues) {
+        ReligiousDuesDialog(
+            session = session,
+            sessionPrefs = app.sessionPrefs,
+            onDismiss = { showReligiousDues = false }
+        )
+    }
+
+    activeGreeting?.let { g ->
+        OccasionGreetingDialog(
+            data = g,
+            onDismiss = { activeGreeting = null }
         )
     }
 }

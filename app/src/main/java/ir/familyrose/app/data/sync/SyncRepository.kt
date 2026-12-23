@@ -33,6 +33,8 @@ class SyncRepository(
 
     fun observeTasks(): Flow<List<TaskEntity>> = taskDao.observeAll()
     fun observePrayers(dateIso: String): Flow<List<PrayerLogEntity>> = prayerDao.observeForDate(dateIso)
+    fun observeTotalLoggedPrayers(): Flow<Int> = prayerDao.observeTotalLoggedPrayers()
+    fun observeOnTimePrayers(): Flow<Int> = prayerDao.observeOnTimePrayers()
     fun observeDayMode(dateIso: String): Flow<WorshipDayModeEntity?> = prayerDao.observeDayMode(dateIso)
     fun observeQadaBank(): Flow<List<QadaBankEntity>> = prayerDao.observeQadaBank()
     fun observeFasting(dateIso: String): Flow<FastingLogEntity?> = prayerDao.observeFasting(dateIso)
