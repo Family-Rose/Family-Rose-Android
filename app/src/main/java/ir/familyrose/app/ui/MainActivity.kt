@@ -125,6 +125,7 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
     val chellehs by repo.observeChellehs().collectAsState(initial = emptyList())
     val chellehItems by repo.observeChellehItems().collectAsState(initial = emptyList())
     val chellehLogs by repo.observeChellehLogs(todayIso).collectAsState(initial = emptyList())
+    val allChellehLogs by repo.observeAllChellehLogs().collectAsState(initial = emptyList())
     val discRows by repo.observeDisciplineRows().collectAsState(initial = emptyList())
     val discLogs by repo.observeDisciplineLogs().collectAsState(initial = emptyList())
     val personalEvents by repo.observePersonalEvents().collectAsState(initial = emptyList())
@@ -260,6 +261,7 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                             chellehs = chellehs,
                             chellehItems = chellehItems,
                             chellehLogs = chellehLogs,
+                            allChellehLogs = allChellehLogs,
                             onAddTask = { t -> scope.launch { repo.addTaskOfflineFirst(t) } },
                             onToggleTask = { t -> scope.launch { repo.toggleTaskDoneToday(t) } },
                             onSetPrayerStatus = { slot, status -> scope.launch { repo.setPrayerStatus(todayIso, slot, status) } },
@@ -268,6 +270,7 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                             onFullQadaDay = { scope.launch { repo.completeFullQadaDay() } },
                             onSetFasting = { f -> scope.launch { repo.setFasting(todayIso, f) } },
                             onAddChelleh = { title, cType, lines -> scope.launch { repo.addChelleh(title, cType, lines, todayIso) } },
+                            onDeleteChelleh = { cid -> scope.launch { repo.deleteChelleh(cid) } },
                             onToggleChellehItem = { cid, iid -> scope.launch { repo.toggleChellehItem(cid, iid, todayIso) } }
                         )
                         3 -> StudyFocusSlide(

@@ -18,6 +18,8 @@
     <application
         android:name=".FamilyRoseApp"
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.FamilyRose">
@@ -66,7 +68,7 @@
         <service
             android:name=".service.FamilyRoseTileService"
             android:exported="true"
-            android:icon="@android:drawable/ic_media_play"
+            android:icon="@drawable/ic_rose_qs"
             android:label="تمرکز Family Rose"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>

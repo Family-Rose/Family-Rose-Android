@@ -602,6 +602,7 @@ private fun AddPersonalEventDialog(
         },
         confirmButton = {
             Button(
+                enabled = title.isNotBlank(),
                 onClick = {
                     val (m, d, y) = when (calendarType) {
                         "hijri" -> Triple(triple.hijri.month, triple.hijri.day, triple.hijri.year)

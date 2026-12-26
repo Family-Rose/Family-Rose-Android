@@ -1,8 +1,5 @@
 package ir.familyrose.app.util
 
-import android.icu.util.Calendar as IcuCalendar
-import android.icu.util.IslamicCalendar
-import android.icu.util.ULocale
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
@@ -130,16 +127,33 @@ object PersianDateUtil {
         )
     }
 
+    /**
+     * Converts a Gregorian date to Hijri using the Islamic Civil (Tabular) algorithm,
+     * which matches Iran's official calendar much more closely than Saudi Umm al-Qura
+     * (e.g., 5 Dey 1405 / 2026-12-26 -> 16 Rajab 1448). Optional [offsetDays] lets
+     * users adjust ±2 days for local moon-sighting announcements.
+     */
     fun toHijriDate(date: LocalDate, offsetDays: Int = 0): HijriDate {
         val shifted = date.plusDays(offsetDays.toLong())
-        val millis = shifted.atStartOfDay(tehranZone).plusHours(12).toInstant().toEpochMilli()
-        val ic = IslamicCalendar(ULocale("ar_SA@calendar=islamic-umalqura"))
-        ic.timeInMillis = millis
-        val hy = ic.get(IcuCalendar.YEAR)
-        val hm = ic.get(IcuCalendar.MONTH) + 1
-        val hd = ic.get(IcuCalendar.DAY_OF_MONTH)
+        val (hy, hm, hd) = gregorianToHijriCivil(shifted.year, shifted.monthValue, shifted.dayOfMonth)
         val safeMonth = hm.coerceIn(1, 12)
         return HijriDate(hy, safeMonth, hd, hijriMonths[safeMonth - 1])
+    }
+
+    fun gregorianToHijriCivil(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
+        val a = (14 - gm) / 12
+        val y2 = gy + 4800 - a
+        val m2 = gm + 12 * a - 3
+        val jdn = gd + (153 * m2 + 2) / 5 + 365 * y2 + y2 / 4 - y2 / 100 + y2 / 400 - 32045
+        var l = jdn - 1948440 + 10632
+        val n = (l - 1) / 10631
+        l = l - 10631 * n + 354
+        val j = ((10985 - l) / 5316) * ((50 * l) / 17719) + (l / 5670) * ((43 * l) / 15238)
+        l = l - ((30 - j) / 15) * ((17719 * j) / 50) - (j / 16) * ((15238 * j) / 43) + 29
+        val hm = (24 * l) / 709
+        val hd = l - (709 * hm) / 24
+        val hy = 30 * n + j - 30
+        return Triple(hy, hm, hd)
     }
 
     fun dayOfWeekIndexSatFirst(date: LocalDate): Int {
@@ -254,9 +268,18 @@ object PersianDateUtil {
         OfficialOccasion("شهادت حضرت فاطمه زهرا (س)", "hijri", 6, 3, true),
         OfficialOccasion("ولادت حضرت فاطمه زهرا (س) و روز مادر", "hijri", 6, 20, false),
         OfficialOccasion("ولادت امام علی (ع) و روز پدر", "hijri", 7, 13, true),
+        OfficialOccasion("وفات حضرت زینب (س)", "hijri", 7, 15, false),
+        OfficialOccasion("شهادت امام موسی کاظم (ع)", "hijri", 7, 25, false),
         OfficialOccasion("مبعث پیامبر اکرم (ص)", "hijri", 7, 27, true),
+        OfficialOccasion("ولادت امام حسین (ع) و روز پاسدار", "hijri", 8, 3, false),
+        OfficialOccasion("ولادت حضرت ابوالفضل (ع) و روز جانباز", "hijri", 8, 4, false),
+        OfficialOccasion("ولادت امام سجاد (ع)", "hijri", 8, 5, false),
         OfficialOccasion("ولادت امام زمان (عج) - نیمه شعبان", "hijri", 8, 15, true),
-        OfficialOccasion("شهادت امام علی (ع)", "hijri", 9, 21, true),
+        OfficialOccasion("آغاز ماه مبارک رمضان", "hijri", 9, 1, false),
+        OfficialOccasion("ولادت امام حسن مجتبی (ع)", "hijri", 9, 15, false),
+        OfficialOccasion("شب قدر (نوزدهم رمضان)", "hijri", 9, 19, false),
+        OfficialOccasion("شهادت امام علی (ع) و شب قدر", "hijri", 9, 21, true),
+        OfficialOccasion("شب قدر (بیست و سوم رمضان)", "hijri", 9, 23, false),
         OfficialOccasion("عید سعید فطر", "hijri", 10, 1, true),
         OfficialOccasion("تعطیلات عید فطر", "hijri", 10, 2, true),
         OfficialOccasion("شهادت امام صادق (ع)", "hijri", 10, 25, true),

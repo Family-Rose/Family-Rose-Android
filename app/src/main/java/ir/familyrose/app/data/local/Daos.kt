@@ -39,6 +39,9 @@ interface TaskDao {
 @Dao
 interface PrayerDao {
     @Query("SELECT * FROM prayer_logs WHERE prayerDate = :dateIso")
+    suspend fun getForDateOnce(dateIso: String): List<PrayerLogEntity>
+
+    @Query("SELECT * FROM prayer_logs WHERE prayerDate = :dateIso")
     fun observeForDate(dateIso: String): Flow<List<PrayerLogEntity>>
 
     @Query("SELECT * FROM prayer_logs WHERE prayerDate = :dateIso AND prayerName = :prayerName LIMIT 1")
@@ -77,6 +80,9 @@ interface PrayerDao {
     @Query("SELECT * FROM qada_bank")
     fun observeQadaBank(): Flow<List<QadaBankEntity>>
 
+    @Query("SELECT * FROM qada_bank")
+    suspend fun getQadaBankOnce(): List<QadaBankEntity>
+
     @Query("SELECT * FROM qada_bank WHERE prayerName = :prayerName LIMIT 1")
     suspend fun getQadaByPrayer(prayerName: String): QadaBankEntity?
 
@@ -104,11 +110,23 @@ interface ChellehDao {
     @Query("SELECT * FROM chellehs ORDER BY startDate DESC")
     fun observeChellehs(): Flow<List<ChellehEntity>>
 
+    @Query("SELECT * FROM chellehs")
+    suspend fun getChellehsOnce(): List<ChellehEntity>
+
     @Query("SELECT * FROM chelleh_items ORDER BY sortOrder ASC")
     fun observeItems(): Flow<List<ChellehItemEntity>>
 
+    @Query("SELECT * FROM chelleh_items")
+    suspend fun getItemsOnce(): List<ChellehItemEntity>
+
     @Query("SELECT * FROM chelleh_logs WHERE logDate = :dateIso")
     fun observeLogsForDate(dateIso: String): Flow<List<ChellehLogEntity>>
+
+    @Query("SELECT * FROM chelleh_logs")
+    fun observeAllLogs(): Flow<List<ChellehLogEntity>>
+
+    @Query("SELECT * FROM chelleh_logs WHERE logDate = :dateIso")
+    suspend fun getLogsForDateOnce(dateIso: String): List<ChellehLogEntity>
 
     @Query("SELECT * FROM chelleh_logs WHERE itemId = :itemId AND logDate = :dateIso LIMIT 1")
     suspend fun getLog(itemId: String, dateIso: String): ChellehLogEntity?
@@ -134,6 +152,18 @@ interface ChellehDao {
     @Query("DELETE FROM chellehs WHERE id = :id")
     suspend fun deleteChellehById(id: String)
 
+    @Query("DELETE FROM chelleh_items WHERE chellehId = :chellehId")
+    suspend fun deleteItemsForChelleh(chellehId: String)
+
+    @Query("DELETE FROM chelleh_logs WHERE chellehId = :chellehId")
+    suspend fun deleteLogsForChelleh(chellehId: String)
+
+    @Query("DELETE FROM chellehs WHERE isDirty = 0 AND id NOT IN (:activeIds)")
+    suspend fun pruneSyncedChellehs(activeIds: List<String>)
+
+    @Query("DELETE FROM chelleh_items WHERE isDirty = 0 AND id NOT IN (:activeIds)")
+    suspend fun pruneSyncedItems(activeIds: List<String>)
+
     @Query("DELETE FROM chellehs WHERE isDirty = 0")
     suspend fun clearSyncedChellehs()
 
@@ -154,6 +184,9 @@ interface DisciplineDao {
 
     @Query("SELECT * FROM discipline_logs")
     fun observeLogs(): Flow<List<DisciplineLogEntity>>
+
+    @Query("SELECT * FROM discipline_logs")
+    suspend fun getLogsOnce(): List<DisciplineLogEntity>
 
     @Query("SELECT * FROM discipline_logs WHERE rowId = :rowId AND dayIndex = :dayIndex LIMIT 1")
     suspend fun getLog(rowId: String, dayIndex: Int): DisciplineLogEntity?
@@ -229,4 +262,7 @@ interface SyncQueueDao {
 
     @Query("DELETE FROM sync_queue WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("UPDATE sync_queue SET retryCount = :retryCount, lastError = :lastError WHERE id = :id")
+    suspend fun markFailed(id: Long, retryCount: Int, lastError: String?)
 }

@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" id="metaThemeColor" content="#1c1613">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>تسبیح دیجیتال • Family Rose</title>
+<style>
+  :root{
+    --bg-1:#241a15;
+    --bg-2:#140f0c;
+    --bg-glow:#4a3324;
+    --cream:#f2e7d6;
+    --cream-dim:#b7a68e;
+    --thread:#5a4634;
+    --track:#3a2c22;
+    --panel:#2c221b;
+    --panel-line:#42342795;
+    --brass:#d7ab52;
+    --brass-dark:#8a6a2e;
+    --danger:#c1594a;
+    --bead-color:#c98a3e;
+    --bead-light:#f0c98a;
+    --bead-dark:#7a5323;
+    --shadow-soft: 0 10px 30px rgba(0,0,0,.35);
+    --ease-pop: cubic-bezier(.34,1.56,.64,1);
+    --on-accent:#140f0c;
+  }
+  html[data-theme="light"]{
+    --bg-1:#f4ead9;
+    --bg-2:#e8dac2;
+    --bg-glow:#fff7ea;
+    --cream:#2c2016;
+    --cream-dim:#6b5a44;
+    --thread:#c7b28f;
+    --track:#d8c6a4;
+    --panel:#fbf3e4;
+    --panel-line:#d8c39f95;
+    --shadow-soft: 0 10px 24px rgba(90,65,30,.18);
+    --on-accent:#ffffff;
+  }
+  html[data-theme="glass"]{
+    --bg-1:#0f172a;
+    --bg-2:#090d1b;
+    --bg-glow:#3b1d36;
+    --cream:#f3f4f6;
+    --cream-dim:#a1a8b8;
+    --thread:#334155;
+    --track:rgba(255,255,255,.12);
+    --panel:rgba(255,255,255,.07);
+    --panel-line:rgba(255,255,255,.16);
+    --brass:#e295a4;
+    --brass-dark:#9d4e72;
+    --danger:#f87171;
+    --on-accent:#090d1b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    min-height:100vh;
+    min-height:100dvh;
+    font-family:"Vazirmatn","IRANSans",Tahoma,"Segoe UI",sans-serif;
+    color:var(--cream);
+    background:
+      radial-gradient(ellipse 90% 50% at 50% -8%, var(--bg-glow) 0%, transparent 60%),
+      radial-gradient(ellipse 90% 50% at 50% 108%, rgba(0,0,0,.38) 0%, transparent 60%),
+      linear-gradient(180deg,var(--bg-1),var(--bg-2));
+    display:flex;
+    justify-content:center;
+    overflow-x:hidden;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .app{
+    width:100%;
+    max-width:440px;
+    min-height:100vh;
+    min-height:100dvh;
+    padding:calc(12px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+  }
+
+  /* header */
+  header{display:flex; align-items:center; justify-content:space-between; gap:8px;}
+  header h1{font-size:18px; font-weight:700; margin:0; letter-spacing:.1px;}
+  .header-btns{display:flex; gap:7px;}
+  .icon-btn{
+    width:38px; height:38px; border-radius:50%;
+    border:1px solid var(--panel-line); background:var(--panel);
+    color:var(--cream); font-size:16px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    transition:transform .15s var(--ease-pop), background .2s, border-color .2s;
+  }
+  .icon-btn:active{transform:scale(.9);}
+  .icon-btn[aria-pressed="false"]{opacity:.65;}
+
+  /* dhikr chips */
+  .chip-row{
+    display:flex; gap:8px; overflow-x:auto; padding:2px 2px 6px;
+    scrollbar-width:none; -webkit-overflow-scrolling:touch;
+  }
+  .chip-row::-webkit-scrollbar{display:none;}
+  .chip{
+    position:relative;
+    flex:0 0 auto;
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+    padding:8px 14px;
+    border-radius:14px;
+    border:1px solid var(--panel-line);
+    background:var(--panel);
+    color:var(--cream-dim);
+    cursor:pointer;
+    font-family:inherit;
+    transition:border-color .2s, color .2s, transform .15s var(--ease-pop);
+    white-space:nowrap;
+  }
+  .chip b{font-size:13px; font-weight:700; color:inherit;}
+  .chip span{font-size:10px; opacity:.78;}
+  .chip.active{
+    color:var(--chip-color, var(--brass));
+    border-color:var(--chip-color, var(--brass));
+    background:color-mix(in srgb, var(--chip-color, var(--brass)) 16%, var(--panel));
+    transform:translateY(-1px);
+  }
+  .chip-add{
+    border-style:dashed;
+    color:var(--brass);
+    justify-content:center;
+    min-width:86px;
+  }
+  .chip-del{
+    position:absolute; top:-5px; left:-5px;
+    width:18px; height:18px; border-radius:50%;
+    border:1px solid var(--panel-line); background:var(--danger); color:#fff;
+    font-size:11px; line-height:1; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+  }
+
+  /* stage */
+  .stage{
+    position:relative;
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    min-height:280px;
+    padding-bottom:10px;
+  }
+  .zahra-phase-bar{
+    display:flex; align-items:center; gap:6px;
+    margin-bottom:8px; font-size:11.5px; color:var(--cream-dim);
+  }
+  .phase-dot{
+    width:8px; height:8px; border-radius:50%;
+    background:var(--track); border:1px solid var(--panel-line);
+    transition:all .25s ease;
+  }
+  .phase-dot.done{background:var(--brass); border-color:var(--brass);}
+  .phase-dot.now{background:var(--bead-color); border-color:#fff; transform:scale(1.25);}
+
+  .loop-outer{
+    position:relative;
+    width:min(74vw, 300px);
+    aspect-ratio:1/1;
+    margin:6px 0 26px;
+  }
+  .motif{position:absolute; inset:-11%; z-index:0; pointer-events:none; animation:spin 90s linear infinite;}
+  .motif rect{fill:none; stroke:var(--cream); stroke-width:.6; opacity:.14;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .progress-ring{position:absolute; inset:0; transform:rotate(-90deg); z-index:1; pointer-events:none;}
+  .ring-track{fill:none; stroke:var(--track); stroke-width:2.8;}
+  .ring-fill{
+    fill:none; stroke:var(--bead-color); stroke-width:2.8; stroke-linecap:round;
+    transition:stroke-dashoffset .35s ease, stroke .3s ease;
+  }
+  .loop-outer.infinite .ring-fill{opacity:0;}
+
+  .loop-wrap{
+    position:absolute; inset:0;
+    z-index:2;
+    border:none; background:none; padding:0; margin:0;
+    display:block; cursor:pointer;
+    touch-action:manipulation;
+    -webkit-appearance:none;
+  }
+  .loop-wrap:focus-visible{outline:2px solid var(--brass); outline-offset:6px; border-radius:50%;}
+
+  .bead-ring{
+    position:absolute; inset:0;
+    transition:transform .42s var(--ease-pop);
+    will-change:transform;
+  }
+  .bead{
+    position:absolute;
+    width:clamp(10px,3.5vw,14px);
+    height:clamp(10px,3.5vw,14px);
+    border-radius:50%;
+    transform:translate(-50%,-50%);
+    background:radial-gradient(circle at 34% 30%, var(--bead-light), var(--bead-color) 55%, var(--bead-dark) 100%);
+    box-shadow:0 1px 2px rgba(0,0,0,.42);
+    transition:transform .22s var(--ease-pop), box-shadow .22s ease;
+  }
+  .bead.active{
+    transform:translate(-50%,-50%) scale(1.52);
+    box-shadow:0 0 11px 2px var(--bead-color), 0 0 3px rgba(255,255,255,.65);
+    z-index:3;
+  }
+
+  .imam-bead{
+    position:absolute; left:50%; bottom:-3%;
+    width:clamp(20px,6.8vw,27px); height:clamp(20px,6.8vw,27px);
+    border-radius:50%;
+    transform:translateX(-50%);
+    background:radial-gradient(circle at 34% 30%, #fff3cf, var(--brass) 55%, var(--brass-dark) 100%);
+    box-shadow:0 2px 6px rgba(0,0,0,.45);
+    z-index:4;
+  }
+  .imam-bead.pulse{animation:imamPulse .48s var(--ease-pop);}
+  @keyframes imamPulse{
+    0%{transform:translateX(-50%) scale(1);}
+    40%{transform:translateX(-50%) scale(1.32);}
+    100%{transform:translateX(-50%) scale(1);}
+  }
+  .tassel{
+    position:absolute; left:50%; bottom:-13.5%;
+    width:18px; height:28px;
+    transform:translateX(-50%);
+    z-index:3;
+    display:flex; justify-content:center; gap:2.2px;
+    pointer-events:none;
+  }
+  .tassel i{
+    display:block; width:1.8px; height:100%;
+    background:linear-gradient(180deg, var(--brass), rgba(215,171,82,.15) 80%, transparent);
+    border-radius:2px;
+    opacity:.9;
+  }
+  .tassel i:nth-child(2), .tassel i:nth-child(4){height:88%; margin-top:2px;}
+  .tassel i:nth-child(1), .tassel i:nth-child(5){height:74%; margin-top:4px; opacity:.7;}
+
+  .center-info{
+    position:absolute; inset:0; z-index:5;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    pointer-events:none;
+    text-align:center;
+    padding:0 18%;
+  }
+  .count-num{
+    font-size:clamp(44px,14vw,60px);
+    font-weight:700;
+    line-height:1;
+    font-variant-numeric:tabular-nums;
+    color:var(--cream);
+  }
+  .count-label{
+    margin-top:6px;
+    font-size:12px;
+    color:var(--cream-dim);
+    line-height:1.5;
+  }
+  .count-label b{color:var(--bead-color); font-weight:700;}
+
+  .loop-outer.celebrate .bead-ring .bead{
+    box-shadow:0 0 12px 3px var(--brass);
+  }
+  .loop-outer.celebrate::after{
+    content:"";
+    position:absolute; inset:-6%;
+    border-radius:50%;
+    box-shadow:0 0 0 0 rgba(215,171,82,.55);
+    animation:celebrateRing .9s ease-out;
+    pointer-events:none;
+  }
+  @keyframes celebrateRing{
+    0%{box-shadow:0 0 0 0 rgba(215,171,82,.55);}
+    100%{box-shadow:0 0 0 26px rgba(215,171,82,0);}
+  }
+
+  .hint{
+    margin-top:8px;
+    font-size:12px;
+    color:var(--cream-dim);
+    opacity:.85;
+    transition:opacity .4s ease;
+  }
+  .hint.hidden{opacity:0; height:0; margin:0; overflow:hidden;}
+
+  /* target row */
+  .target-row{display:flex; align-items:center; justify-content:center; gap:8px; flex-wrap:wrap;}
+  .target-label{font-size:11.5px; color:var(--cream-dim); margin-inline-end:2px;}
+  .pill{
+    padding:6px 13px;
+    border-radius:999px;
+    border:1px solid var(--panel-line);
+    background:var(--panel);
+    color:var(--cream-dim);
+    font-size:12.5px;
+    font-family:inherit;
+    font-variant-numeric:tabular-nums;
+    cursor:pointer;
+    transition:all .18s ease;
+  }
+  .pill.active{
+    color:var(--on-accent);
+    background:var(--bead-color);
+    border-color:var(--bead-color);
+    font-weight:700;
+  }
+
+  /* actions */
+  .action-row{display:flex; justify-content:center; gap:10px;}
+  .action-btn{
+    display:flex; align-items:center; gap:6px;
+    padding:10px 16px;
+    border-radius:14px;
+    border:1px solid var(--panel-line);
+    background:var(--panel);
+    color:var(--cream);
+    font-family:inherit;
+    font-size:13px;
+    cursor:pointer;
+    transition:transform .15s var(--ease-pop), border-color .2s;
+  }
+  .action-btn:active{transform:scale(.95);}
+  .action-btn.danger{color:var(--danger); border-color:color-mix(in srgb, var(--danger) 40%, transparent);}
+
+  footer{
+    display:flex; justify-content:center; gap:14px; flex-wrap:wrap;
+    font-size:11.5px; color:var(--cream-dim);
+    padding-top:2px;
+  }
+  footer b{color:var(--cream); font-variant-numeric:tabular-nums; font-weight:700;}
+
+  .toast{
+    position:fixed; left:50%; bottom:24px;
+    transform:translate(-50%, 12px);
+    background:var(--panel);
+    border:1px solid var(--panel-line);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    color:var(--cream);
+    padding:10px 18px;
+    border-radius:12px;
+    font-size:13px;
+    box-shadow:var(--shadow-soft);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;
+    z-index:40;
+    max-width:90vw;
+    text-align:center;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0);}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition-duration:.01ms !important; animation-duration:.01ms !important;}
+  }
+
+  [hidden]{display:none!important}
+  .enter{animation:enter .38s ease}
+  @keyframes enter{from{opacity:0;transform:scale(.96)}}
+  .bump{animation:bump .28s var(--ease-pop)}
+  @keyframes bump{50%{transform:scale(1.16)}}
+  .fx{position:fixed;pointer-events:none;z-index:30;border-radius:50%}
+
+  /* Ayat al-Kursi mihrab */
+  .ayah{display:flex;flex-direction:column;gap:12px;flex:1}
+  .mihrab{
+    border:1px solid var(--brass);
+    outline:1px solid var(--panel-line);
+    outline-offset:5px;
+    border-radius:50% 50% 20px 20px/76px 76px 20px 20px;
+    background:var(--panel);
+    padding:36px 16px 18px;
+    text-align:center;
+    margin:4px;
+    user-select:text;
+    -webkit-user-select:text;
+  }
+  .mihrab.glow{animation:glow .85s ease-out}
+  @keyframes glow{30%{box-shadow:0 0 32px var(--brass)}}
+  .quran{font-family:"Amiri Quran","Amiri","Scheherazade New","Traditional Arabic",serif;font-size:var(--fs,23px);line-height:2.25}
+  .basm{color:var(--brass); margin-bottom:4px;}
+  .ph{cursor:pointer;border-radius:8px;padding:1px 3px;transition:background .22s,color .22s}
+  .ph.on{background:color-mix(in srgb,var(--brass) 24%,transparent);color:var(--brass)}
+  .mean{font-size:13.5px;line-height:2.05;color:var(--cream-dim);border-top:1px solid var(--panel-line);padding-top:10px;margin-top:10px;text-align:justify;}
+  .tools{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;}
+  .read-bar{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;justify-content:center;z-index:6;padding:4px 0;}
+  .read-btn{
+    --p:0;
+    width:108px;height:108px;border-radius:50%;border:0;cursor:pointer;
+    font-family:inherit;color:var(--cream);
+    touch-action:manipulation;
+    background:radial-gradient(circle,var(--panel) 62%,transparent 63%),conic-gradient(var(--bead-color) calc(var(--p)*1%),var(--track) 0);
+    box-shadow:var(--shadow-soft);
+    transition:transform .12s ease;
+  }
+  .read-btn:active{transform:scale(.92)}
+  .read-btn b{display:block;font-size:32px;line-height:1.15;}
+
+  /* modal for custom dhikr */
+  .modal-backdrop{
+    position:fixed; inset:0; z-index:50;
+    background:rgba(0,0,0,.62);
+    backdrop-filter:blur(6px);
+    -webkit-backdrop-filter:blur(6px);
+    display:flex; align-items:center; justify-content:center;
+    padding:18px;
+  }
+  .modal-card{
+    width:100%; max-width:340px;
+    background:var(--bg-1);
+    border:1px solid var(--panel-line);
+    border-radius:20px;
+    padding:16px;
+    box-shadow:var(--shadow-soft);
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .modal-card h2{margin:0; font-size:15px;}
+  .modal-input{
+    width:100%; padding:10px 12px; border-radius:12px;
+    border:1px solid var(--panel-line); background:var(--panel);
+    color:var(--cream); font-family:inherit; font-size:13.5px;
+    user-select:text; -webkit-user-select:text;
+  }
+  .modal-actions{display:flex; gap:8px; justify-content:flex-end;}
+</style>
+<style>
+  @font-face{font-family:"Vazirmatn";src:url("file:///android_res/font/vazirmatn_regular.ttf") format("truetype");font-weight:400;}
+  @font-face{font-family:"Vazirmatn";src:url("file:///android_res/font/vazirmatn_medium.ttf") format("truetype");font-weight:500;}
+  @font-face{font-family:"Vazirmatn";src:url("file:///android_res/font/vazirmatn_bold.ttf") format("truetype");font-weight:700;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <h1>تسبیح دیجیتال</h1>
+    <div class="header-btns">
+      <button class="icon-btn" id="soundBtn" title="صدا و لرزش" aria-label="صدا و لرزش" aria-pressed="true">🔔</button>
+      <button class="icon-btn" id="themeBtn" title="تغییر تم" aria-label="تغییر تم">☾</button>
+    </div>
+  </header>
+
+  <div class="chip-row" id="chipRow" role="tablist" aria-label="انتخاب ذکر"></div>
+
+  <div class="ayah" id="ayah" hidden>
+    <div class="mihrab" id="mihrab">
+      <div class="quran basm">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</div>
+      <div class="quran"><span class="ph">اللَّهُ لَا إِلَٰهَ إِلَّا هُوَ الْحَيُّ الْقَيُّومُ ۚ</span> <span class="ph">لَا تَأْخُذُهُ سِنَةٌ وَلَا نَوْمٌ ۚ</span> <span class="ph">لَهُ مَا فِي السَّمَاوَاتِ وَمَا فِي الْأَرْضِ ۗ</span> <span class="ph">مَنْ ذَا الَّذِي يَشْفَعُ عِنْدَهُ إِلَّا بِإِذْنِهِ ۚ</span> <span class="ph">يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ</span> <span class="ph">وَلَا يُحِيطُونَ بِشَيْءٍ مِنْ عِلْمِهِ إِلَّا بِمَا شَاءَ ۚ</span> <span class="ph">وَسِعَ كُرْسِيُّهُ السَّمَاوَاتِ وَالْأَرْضَ ۖ</span> <span class="ph">وَلَا يَئُودُهُ حِفْظُهُمَا ۚ</span> <span class="ph">وَهُوَ الْعَلِيُّ الْعَظِيمُ</span></div>
+      <div class="mean" id="mean" hidden>خداست که معبودی جز او نیست؛ زنده و برپادارندهٔ همه‌چیز. نه چرت او را می‌گیرد و نه خواب. هرچه در آسمان‌ها و زمین است از آنِ اوست. کیست که جز به اجازهٔ او نزدش شفاعت کند؟ آنچه پیش رو و پشت سر آنان است می‌داند، و به چیزی از دانش او دست نمی‌یابند مگر آنچه خودش بخواهد. کرسی او آسمان‌ها و زمین را در بر گرفته، و نگهداری آن دو بر او سنگین نیست، و اوست بلندمرتبه و بزرگ.</div>
+    </div>
+    <div class="tools">
+      <button class="pill" id="smaller" aria-label="کوچک‌تر کردن فونت">الف−</button>
+      <button class="pill" id="bigger" aria-label="بزرگ‌تر کردن فونت">الف+</button>
+      <button class="pill" id="meanBtn" aria-pressed="false">معنی</button>
+    </div>
+    <div class="read-bar">
+      <button class="read-btn" id="readBtn" aria-label="ثبت یک بار خواندن آیت‌الکرسی"><b id="readNum">۰</b>خواندم</button>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="zahra-phase-bar" id="zahraPhaseBar" hidden>
+      <span class="phase-dot" id="zDot1"></span>
+      <span class="phase-dot" id="zDot2"></span>
+      <span class="phase-dot" id="zDot3"></span>
+      <span id="zPhaseText">مرحله ۱ از ۳: الله اکبر (۳۴)</span>
+    </div>
+
+    <div class="loop-outer" id="loopOuter">
+      <svg class="motif" viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="18" y="18" width="64" height="64"></rect>
+        <rect x="18" y="18" width="64" height="64" transform="rotate(45 50 50)"></rect>
+      </svg>
+
+      <svg class="progress-ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="ring-track" cx="50" cy="50" r="46"></circle>
+        <circle class="ring-fill" id="ringFill" cx="50" cy="50" r="46"></circle>
+      </svg>
+
+      <div class="loop-wrap" id="loopWrap" role="button" tabindex="0" aria-label="لمس کن برای شمارش">
+        <div class="bead-ring" id="beadRing"></div>
+        <div class="imam-bead" id="imamBead"></div>
+        <div class="tassel" id="tassel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="center-info" aria-live="polite">
+        <div class="count-num" id="countNum">۰</div>
+        <div class="count-label" id="countLabel"></div>
+      </div>
+    </div>
+
+    <div class="hint" id="hint">روی دانه‌های تسبیح لمس کن</div>
+  </div>
+
+  <div class="target-row" id="targetRow">
+    <span class="target-label">هدف:</span>
+    <div id="targetPills" style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;"></div>
+  </div>
+
+  <div class="action-row">
+    <button class="action-btn" id="undoBtn">↺ برگردون</button>
+    <button class="action-btn danger" id="resetBtn">پاک کردن شمارش</button>
+  </div>
+
+  <footer>
+    <span>امروز: <b id="todayStat">۰</b></span>
+    <span>روزهای پیاپی: <b id="streakStat">۰</b></span>
+    <span>دورهای کامل: <b id="roundsStat">۰</b></span>
+    <span>مجموع کل: <b id="totalStat">۰</b></span>
+  </footer>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal-backdrop" id="customModal" hidden>
+  <div class="modal-card">
+    <h2>افزودن ذکر دلخواه</h2>
+    <input class="modal-input" id="customTitle" type="text" maxlength="48" placeholder="مثلاً: صلوات، یا لطیف، سبحان الله..." />
+    <input class="modal-input" id="customTarget" type="number" min="1" max="10000" value="100" placeholder="هدف (مثلاً ۱۰۰)" />
+    <div class="modal-actions">
+      <button class="action-btn" id="customCancel" type="button">انصراف</button>
+      <button class="action-btn" id="customSave" type="button" style="background:var(--brass);color:var(--on-accent);font-weight:700;border-color:var(--brass);">افزودن</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var BASE_DHIKRS = [
+    { id:"ayah", label:"آیت‌الکرسی", material:"زمرد", color:"#3e9d78", target:3 },
+    { id:"zahra", label:"تسبیحات حضرت زهرا", material:"تربت", color:"#a5714e", target:100 },
+    { id:"subhanallah", label:"سبحان‌الله", material:"کهربا", color:"#c98a3e", target:33 },
+    { id:"alhamdulillah", label:"الحمدلله", material:"فیروزه", color:"#3fa79c", target:33 },
+    { id:"allahuakbar", label:"الله اکبر", material:"عقیق", color:"#a1443a", target:34 },
+    { id:"lailaha", label:"لا إله إلا الله", material:"یشم", color:"#5c8a63", target:100 },
+    { id:"astaghfirullah", label:"استغفرالله", material:"دُر نجف", color:"#5b7a9a", target:100 },
+    { id:"salawat", label:"صلوات", material:"لاجورد", color:"#6d7bd1", target:100 },
+    { id:"azad", label:"آزاد", material:"چوب", color:"#8a6d4f", target:Infinity }
+  ];
+  var CUSTOM_COLORS = ["#c06c84", "#4db6ac", "#d4a359", "#7e57c2", "#5c9ead"];
+  var TOTAL_BEADS = 33;
+  var RING_CIRC = 2 * Math.PI * 46;
+  var THEME_CYCLE = ["dark", "glass", "light"];
+  var THEME_META = { dark:"#1c1613", glass:"#090d1b", light:"#f4ead9" };
+  var THEME_ICON = { dark:"☾", glass:"✦", light:"☀" };
+
+  var KEY = "tasbih-v3";
+  var OLD_KEY = "tasbih-v2";
+
+  var customDhikrs = [];
+  var state = {};
+  var currentId = "ayah";
+  var effectsOn = true;
+  var firstTapDone = false;
+  var audioCtx = null;
+  var wakeLockRef = null;
+  var meta = { today:0, day:"", streak:0, fs:23, lifetime:0 };
+  var rotAngleById = {};
+
+  function allDhikrs(){ return BASE_DHIKRS.concat(customDhikrs); }
+  function dhikrOf(id){
+    var list = allDhikrs();
+    for(var i=0;i<list.length;i++){ if(list[i].id===id) return list[i]; }
+    return BASE_DHIKRS[0];
+  }
+  function ensureState(d){
+    if(!state[d.id]){
+      state[d.id] = { count:0, rounds:0, target:d.target, hitTarget:false };
+    }
+    return state[d.id];
+  }
+  BASE_DHIKRS.forEach(ensureState);
+
+  function $(id){ return document.getElementById(id); }
+  var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function dayKey(offsetDays){
+    var d = new Date();
+    d.setHours(12,0,0,0);
+    if(offsetDays) d.setDate(d.getDate() + offsetDays);
+    var y = d.getFullYear();
+    var m = String(d.getMonth()+1).padStart(2,"0");
+    var dd = String(d.getDate()).padStart(2,"0");
+    return y+"-"+m+"-"+dd;
+  }
+
+  function applyTheme(theme){
+    var safe = THEME_CYCLE.indexOf(theme) >= 0 ? theme : "dark";
+    document.documentElement.dataset.theme = safe;
+    $("themeBtn").textContent = THEME_ICON[safe];
+    var mEl = $("metaThemeColor");
+    if(mEl) mEl.setAttribute("content", THEME_META[safe]);
+  }
+
+  function sanitizeCount(n){
+    var num = Number(n);
+    return Number.isFinite(num) && num >= 0 ? Math.floor(num) : 0;
+  }
+
+  function save(){
+    try{
+      var serState = {};
+      Object.keys(state).forEach(function(k){
+        var o = state[k];
+        serState[k] = {
+          count: sanitizeCount(o.count),
+          rounds: sanitizeCount(o.rounds),
+          target: o.target === Infinity ? null : Math.max(1, sanitizeCount(o.target) || 1),
+          hitTarget: Boolean(o.hitTarget)
+        };
+      });
+      localStorage.setItem(KEY, JSON.stringify({
+        state: serState,
+        custom: customDhikrs,
+        cur: currentId,
+        on: effectsOn,
+        theme: document.documentElement.dataset.theme,
+        meta: meta
+      }));
+    }catch(e){}
+  }
+
+  function load(){
+    var raw = null;
+    try{ raw = localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY); }catch(e){}
+    if(!raw) return;
+    try{
+      var v = JSON.parse(raw);
+      if(!v || typeof v !== "object") return;
+      if(Array.isArray(v.custom)){
+        customDhikrs = v.custom.filter(function(c){ return c && c.id && c.label; }).map(function(c, i){
+          return {
+            id: String(c.id),
+            label: String(c.label).slice(0, 48),
+            material: "دلخواه",
+            color: /^#[0-9a-f]{6}$/i.test(c.color) ? c.color : CUSTOM_COLORS[i % CUSTOM_COLORS.length],
+            target: (c.target === null || c.target === Infinity) ? Infinity : Math.max(1, sanitizeCount(c.target) || 100),
+            custom: true
+          };
+        });
+      }
+      var sumCounts = 0;
+      if(v.state && typeof v.state === "object"){
+        allDhikrs().forEach(function(d){
+          var o = v.state[d.id];
+          if(o && typeof o === "object"){
+            var cnt = sanitizeCount(o.count);
+            sumCounts += cnt;
+            state[d.id] = {
+              count: cnt,
+              rounds: sanitizeCount(o.rounds),
+              target: (o.target === null || o.target === undefined) ? d.target : (o.target === Infinity ? Infinity : Math.max(1, sanitizeCount(o.target) || d.target)),
+              hitTarget: Boolean(o.hitTarget)
+            };
+          } else {
+            ensureState(d);
+          }
+        });
+      }
+      if(v.cur && allDhikrs().some(function(d){ return d.id === v.cur; })){
+        currentId = v.cur;
+      }
+      if(typeof v.on === "boolean") effectsOn = v.on;
+      if(v.theme && THEME_CYCLE.indexOf(v.theme) >= 0) applyTheme(v.theme);
+      if(v.meta && typeof v.meta === "object"){
+        var oldDay = String(v.meta.day || "");
+        // Migrate old Date.toDateString() format cleanly
+        if(oldDay && !/^\d{4}-\d{2}-\d{2}$/.test(oldDay)){
+          var parsed = new Date(oldDay);
+          if(!isNaN(parsed.getTime())){
+            oldDay = parsed.getFullYear()+"-"+String(parsed.getMonth()+1).padStart(2,"0")+"-"+String(parsed.getDate()).padStart(2,"0");
+          } else {
+            oldDay = "";
+          }
+        }
+        meta = {
+          today: sanitizeCount(v.meta.today),
+          day: oldDay,
+          streak: sanitizeCount(v.meta.streak),
+          fs: Math.min(38, Math.max(18, Number(v.meta.fs) || 23)),
+          lifetime: Math.max(sumCounts, sanitizeCount(v.meta.lifetime))
+        };
+      } else {
+        meta.lifetime = sumCounts;
+      }
+      if(sumCounts > 0) firstTapDone = true;
+    }catch(e){}
+  }
+
+  function phase(n){
+    if(n <= 0) return { t:"الله اکبر", n:0, max:34, c:0, idx:1 };
+    var c = (n - 1) % 100 + 1;
+    return c <= 34
+      ? { t:"الله اکبر", n:c, max:34, c:c, idx:1 }
+      : c <= 67
+        ? { t:"الحمدلله", n:c - 34, max:33, c:c, idx:2 }
+        : { t:"سبحان‌الله", n:c - 67, max:33, c:c, idx:3 };
+  }
+
+  function roundsOf(id, n){
+    var st = ensureState(dhikrOf(id));
+    if(id === "ayah") return st.target === Infinity ? 0 : Math.floor(n / st.target);
+    return Math.floor(n / (id === "zahra" ? 100 : TOTAL_BEADS));
+  }
+
+  function pop(x,y,size,dx,dy,color,text){
+    if(calm) return;
+    var e = document.createElement("span");
+    e.className = "fx";
+    e.style.cssText = "left:"+x+"px;top:"+y+"px;color:"+color+";font-weight:700;font-size:20px;";
+    if(text) e.textContent = text;
+    else { e.style.width = e.style.height = size+"px"; e.style.background = color; }
+    document.body.appendChild(e);
+    if(typeof e.animate === "function"){
+      e.animate(
+        [{ transform:"translate(-50%,-50%)", opacity:1 },
+         { transform:"translate(calc(-50% + "+dx+"px),calc(-50% + "+dy+"px)) scale("+(text?1.28:.2)+")", opacity:0 }],
+        { duration:760, easing:"cubic-bezier(.2,.7,.3,1)" }
+      ).onfinish = function(){ e.remove(); };
+    } else {
+      setTimeout(function(){ e.remove(); }, 250);
+    }
+  }
+
+  function burst(){
+    var cols = ["#d7ab52","#f0c98a","#3e9d78","#e295a4","#5b7a9a"];
+    var cx = (window.innerWidth || 360) / 2;
+    var cy = (window.innerHeight || 640) / 2;
+    for(var i=0;i<36;i++){
+      var a = Math.random() * Math.PI * 2;
+      var r = 80 + Math.random() * 170;
+      pop(cx, cy, 5 + Math.random() * 6, Math.cos(a)*r, Math.sin(a)*r, cols[i % cols.length]);
+    }
+  }
+
+  function bump(el, cls){
+    if(!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  // ---------- helpers ----------
+  var FA_DIGITS = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹"];
+  function faNum(n){
+    if(n === Infinity) return "∞";
+    return String(n).replace(/[0-9]/g, function(d){ return FA_DIGITS[+d]; });
+  }
+  function shade(hex, amt){
+    var clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#c98a3e";
+    var num = parseInt(clean.slice(1), 16);
+    var r = Math.min(255, Math.max(0, (num>>16) + amt));
+    var g = Math.min(255, Math.max(0, ((num>>8)&0x00FF) + amt));
+    var b = Math.min(255, Math.max(0, (num&0x0000FF) + amt));
+    return "#" + (0x1000000 + r*0x10000 + g*0x100 + b).toString(16).slice(1);
+  }
+  function isLightColor(hex){
+    var clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex : "#c98a3e";
+    var num = parseInt(clean.slice(1), 16);
+    var r = (num>>16)&255, g = (num>>8)&255, b = num&255;
+    return (0.299*r + 0.587*g + 0.114*b) > 155;
+  }
+
+  // ---------- audio, haptics & wake lock ----------
+  function ensureAudio(){
+    if(!effectsOn) return null;
+    try{
+      if(!audioCtx){
+        var Ctx = window.AudioContext || window.webkitAudioContext;
+        if(!Ctx) return null;
+        audioCtx = new Ctx();
+      }
+      if(audioCtx.state === "suspended" && typeof audioCtx.resume === "function"){
+        audioCtx.resume().catch(function(){});
+      }
+      return audioCtx;
+    }catch(e){ return null; }
+  }
+  function tone(freq, dur, delay, vol){
+    var ctx = ensureAudio();
+    if(!ctx) return;
+    try{
+      var t0 = ctx.currentTime + (delay||0);
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(vol||0.12, t0+0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0+dur+0.02);
+    }catch(e){}
+  }
+  function playTick(){ tone(720, 0.05, 0, 0.11); }
+  function playRoundChime(){ tone(600,0.09,0,0.12); tone(760,0.12,0.09,0.12); }
+  function playCelebration(){ tone(660,0.1,0,0.14); tone(830,0.12,0.1,0.14); tone(990,0.22,0.22,0.16); }
+  function vibrate(pattern){
+    if(!effectsOn) return;
+    try{ if(navigator.vibrate) navigator.vibrate(pattern); }catch(e){}
+  }
+  function acquireWakeLock(){
+    if(wakeLockRef || !navigator.wakeLock || document.hidden) return;
+    navigator.wakeLock.request("screen").then(function(lock){
+      wakeLockRef = lock;
+      lock.addEventListener("release", function(){ wakeLockRef = null; });
+    }).catch(function(){});
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(document.hidden && wakeLockRef){
+      try{ wakeLockRef.release(); }catch(e){}
+      wakeLockRef = null;
+    }
+  });
+
+  function notifyHost(dhikrId, count, delta){
+    try{
+      if(window.TasbihBridge && typeof window.TasbihBridge.onCount === "function"){
+        window.TasbihBridge.onCount(dhikrId, count, meta.today, delta);
+      }
+    }catch(e){}
+    try{
+      if(window.parent && window.parent !== window){
+        window.parent.postMessage({ type:"tasbih_tap", id:dhikrId, count:count, today:meta.today, delta:delta }, "*");
+      }
+    }catch(e){}
+  }
+
+  // ---------- DOM refs ----------
+  var chipRow = $("chipRow");
+  var targetPills = $("targetPills");
+  var loopOuter = $("loopOuter");
+  var loopWrap = $("loopWrap");
+  var beadRing = $("beadRing");
+  var imamBead = $("imamBead");
+  var ringFill = $("ringFill");
+  var countNum = $("countNum");
+  var countLabel = $("countLabel");
+  var roundsStat = $("roundsStat");
+  var totalStat = $("totalStat");
+  var hint = $("hint");
+  var toast = $("toast");
+  var soundBtn = $("soundBtn");
+  var themeBtn = $("themeBtn");
+  var undoBtn = $("undoBtn");
+  var resetBtn = $("resetBtn");
+
+  ringFill.style.strokeDasharray = String(RING_CIRC);
+
+  // ---------- beads ----------
+  var beadEls = [];
+  function buildBeads(){
+    beadRing.innerHTML = "";
+    beadEls = [];
+    for(var i=0;i<TOTAL_BEADS;i++){
+      var b = document.createElement("div");
+      b.className = "bead";
+      beadRing.appendChild(b);
+      beadEls.push(b);
+    }
+    layoutBeads();
+  }
+  function layoutBeads(){
+    var size = loopOuter.clientWidth;
+    if(!size) return;
+    var cx = size/2, cy = size/2;
+    var R = size/2 - size*0.10;
+    var startDeg = 200, spanDeg = 320;
+    for(var i=0;i<TOTAL_BEADS;i++){
+      var t = i/(TOTAL_BEADS-1);
+      var deg = startDeg + t*spanDeg;
+      var rad = deg * Math.PI/180;
+      beadEls[i].style.left = (cx + R*Math.sin(rad))+"px";
+      beadEls[i].style.top = (cy - R*Math.cos(rad))+"px";
+    }
+  }
+
+  if(typeof ResizeObserver === "function"){
+    new ResizeObserver(function(){ layoutBeads(); }).observe(loopOuter);
+  }
+
+  // ---------- chips ----------
+  function buildChips(){
+    chipRow.innerHTML = "";
+    allDhikrs().forEach(function(d){
+      var chip = document.createElement("button");
+      chip.className = "chip";
+      chip.setAttribute("role", "tab");
+      chip.dataset.id = d.id;
+      chip.style.setProperty("--chip-color", d.color);
+      var b = document.createElement("b");
+      b.textContent = d.label;
+      var sp = document.createElement("span");
+      sp.textContent = d.material;
+      chip.appendChild(b);
+      chip.appendChild(sp);
+      if(d.custom){
+        var del = document.createElement("span");
+        del.className = "chip-del";
+        del.textContent = "×";
+        del.title = "حذف";
+        del.addEventListener("click", function(ev){
+          ev.stopPropagation();
+          customDhikrs = customDhikrs.filter(function(c){ return c.id !== d.id; });
+          delete state[d.id];
+          if(currentId === d.id) currentId = "ayah";
+          buildChips(); buildTargetPills(); render(); save();
+        });
+        chip.appendChild(del);
+      }
+      chip.addEventListener("click", function(){ setCurrent(d.id); });
+      chipRow.appendChild(chip);
+    });
+
+    var addChip = document.createElement("button");
+    addChip.className = "chip chip-add";
+    addChip.type = "button";
+    addChip.innerHTML = "<b>+ ذکر دلخواه</b><span>سفارشی</span>";
+    addChip.addEventListener("click", function(){
+      $("customTitle").value = "";
+      $("customTarget").value = "100";
+      $("customModal").hidden = false;
+      setTimeout(function(){ $("customTitle").focus(); }, 60);
+    });
+    chipRow.appendChild(addChip);
+  }
+
+  function buildTargetPills(){
+    var opts = currentId==="ayah" ? [1,3,7,41,Infinity] : [33,99,100,1000,Infinity];
+    var curTarget = ensureState(dhikrOf(currentId)).target;
+    if(curTarget !== Infinity && opts.indexOf(curTarget) < 0){
+      opts.splice(opts.length - 1, 0, curTarget);
+      opts.sort(function(a,b){ return a - b; });
+    }
+    targetPills.innerHTML = "";
+    opts.forEach(function(v){
+      var p = document.createElement("button");
+      p.className = "pill";
+      p.textContent = v===Infinity ? "∞" : faNum(v);
+      p.addEventListener("click", function(){
+        var st = ensureState(dhikrOf(currentId));
+        st.target = v;
+        st.hitTarget = st.target !== Infinity && st.count >= st.target;
+        st.rounds = roundsOf(currentId, st.count);
+        render(); save();
+      });
+      p.dataset.val = v===Infinity ? "inf" : String(v);
+      targetPills.appendChild(p);
+    });
+  }
+
+  // ---------- render ----------
+  function render(){
+    var d = dhikrOf(currentId);
+    var st = ensureState(d);
+
+    document.documentElement.style.setProperty("--bead-color", d.color);
+    document.documentElement.style.setProperty("--bead-light", shade(d.color, 72));
+    document.documentElement.style.setProperty("--bead-dark", shade(d.color, -60));
+    document.documentElement.style.setProperty("--on-accent", isLightColor(d.color) ? "#140f0c" : "#ffffff");
+
+    Array.prototype.forEach.call(chipRow.children, function(c){
+      var active = c.dataset.id === currentId;
+      c.classList.toggle("active", active);
+      c.setAttribute("aria-selected", active ? "true" : "false");
+    });
+
+    Array.prototype.forEach.call(targetPills.children, function(p){
+      var val = p.dataset.val === "inf" ? Infinity : Number(p.dataset.val);
+      p.classList.toggle("active", val === st.target);
+    });
+
+    var isAyah = currentId === "ayah";
+    var isZ = currentId === "zahra";
+    $("ayah").hidden = !isAyah;
+    $("stage").hidden = isAyah;
+    $("targetRow").hidden = isZ;
+    $("zahraPhaseBar").hidden = !isZ;
+    hint.classList.toggle("hidden", firstTapDone);
+
+    $("readNum").textContent = faNum(st.count);
+    $("readBtn").style.setProperty("--p", st.target===Infinity ? 0 : Math.min(100, (st.count/st.target)*100));
+    $("todayStat").textContent = faNum(meta.today);
+    $("streakStat").textContent = faNum(meta.streak);
+
+    countNum.textContent = faNum(st.count);
+    countLabel.innerHTML = d.label + (st.target!==Infinity ? " · هدف <b>"+faNum(st.target)+"</b>" : "");
+
+    loopOuter.classList.toggle("infinite", !isZ && st.target===Infinity);
+    var progress = st.target===Infinity ? 0 : Math.min(1, st.count/st.target);
+    ringFill.style.stroke = d.color;
+    ringFill.style.strokeDashoffset = String(RING_CIRC * (1 - progress));
+
+    if(isZ){
+      var f = phase(st.count);
+      countNum.textContent = faNum(f.n);
+      countLabel.innerHTML = f.t + " <b>از " + faNum(f.max) + "</b>";
+      ringFill.style.strokeDashoffset = String(RING_CIRC * (1 - f.c / 100));
+      $("zDot1").className = "phase-dot" + (f.idx > 1 ? " done" : " now");
+      $("zDot2").className = "phase-dot" + (f.idx > 2 ? " done" : (f.idx === 2 ? " now" : ""));
+      $("zDot3").className = "phase-dot" + (f.idx === 3 ? " now" : "");
+      $("zPhaseText").textContent = "مرحله " + faNum(f.idx) + " از ۳: " + f.t + " (" + faNum(f.max) + ")";
+    }
+
+    beadEls.forEach(function(b){ b.classList.remove("active"); });
+    if(st.count > 0){
+      beadEls[(st.count - 1) % TOTAL_BEADS].classList.add("active");
+    }
+
+    var rot = rotAngleById[currentId];
+    if(rot === undefined){
+      rot = -(st.count) * (360 / TOTAL_BEADS);
+      rotAngleById[currentId] = rot;
+    }
+    beadRing.style.transform = "rotate(" + rot + "deg)";
+
+    roundsStat.textContent = faNum(st.rounds);
+    totalStat.textContent = faNum(meta.lifetime);
+  }
+
+  // ---------- interactions ----------
+  function setCurrent(id){
+    currentId = id;
+    buildTargetPills();
+    render();
+    requestAnimationFrame(layoutBeads);
+    save();
+    bump($(id==="ayah"?"ayah":"stage"), "enter");
+    var activeChip = chipRow.querySelector('.chip[data-id="'+id+'"]');
+    if(activeChip && activeChip.scrollIntoView){
+      activeChip.scrollIntoView({ behavior:"smooth", inline:"center", block:"nearest" });
+    }
+  }
+
+  function showToast(text, ms){
+    toast.textContent = text;
+    toast.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function(){ toast.classList.remove("show"); }, ms || 1900);
+  }
+
+  function pulseImam(){
+    imamBead.classList.remove("pulse");
+    void imamBead.offsetWidth;
+    imamBead.classList.add("pulse");
+  }
+
+  function celebrate(){
+    loopOuter.classList.add("celebrate");
+    setTimeout(function(){ loopOuter.classList.remove("celebrate"); }, 900);
+  }
+
+  function handleTap(e){
+    if(!firstTapDone){ firstTapDone = true; }
+    var d = dhikrOf(currentId);
+    var st = ensureState(d);
+    var isAyah = currentId === "ayah";
+    var isZ = currentId === "zahra";
+
+    var today = dayKey(0);
+    if(meta.day !== today){
+      meta.streak = meta.day === dayKey(-1) ? meta.streak + 1 : 1;
+      meta.day = today;
+      meta.today = 0;
+    }
+    meta.today++;
+    meta.lifetime++;
+    st.count++;
+    rotAngleById[currentId] = (rotAngleById[currentId] || 0) - (360 / TOTAL_BEADS);
+
+    playTick();
+    vibrate(isAyah ? 22 : 9);
+    pulseImam();
+
+    var r = (isAyah ? $("readBtn") : loopWrap).getBoundingClientRect();
+    var x = (e && e.clientX) || (r.left + r.width/2);
+    var y = (e && e.clientY) || (r.top + r.height/2);
+    pop(x, y, 0, 0, -68, "var(--brass)", "+۱");
+    bump(isAyah ? $("readNum") : countNum, "bump");
+
+    var rounds = roundsOf(currentId, st.count);
+    if(rounds > st.rounds){ playRoundChime(); vibrate([14, 26, 14]); }
+    st.rounds = rounds;
+
+    var done = isZ ? (st.count % 100 === 0) : (st.target !== Infinity && st.count === st.target && !st.hitTarget);
+    if(isAyah){
+      bump($("mihrab"), "glow");
+      document.querySelectorAll(".ph.on").forEach(function(p){ p.classList.remove("on"); });
+    }
+    if(done){
+      st.hitTarget = true;
+      playCelebration();
+      vibrate([30, 45, 30, 45, 65]);
+      celebrate();
+      burst();
+      showToast("قبول باشه! «" + d.label + "» کامل شد ✨", 2600);
+    } else if(isZ){
+      var c = phase(st.count).c;
+      if(c === 34){ playRoundChime(); showToast("الله اکبر کامل شد • بعدی: الحمدلله"); }
+      else if(c === 67){ playRoundChime(); showToast("الحمدلله کامل شد • بعدی: سبحان‌الله"); }
+    }
+
+    notifyHost(currentId, st.count, 1);
+    render();
+    save();
+    acquireWakeLock();
+  }
+
+  loopWrap.addEventListener("click", handleTap);
+  loopWrap.addEventListener("keydown", function(e){
+    if(e.key === "Enter" || e.key === " " || e.key === "Spacebar"){
+      e.preventDefault();
+      handleTap();
+    }
+  });
+
+  undoBtn.addEventListener("click", function(){
+    var st = ensureState(dhikrOf(currentId));
+    if(st.count <= 0) return;
+    st.count--;
+    rotAngleById[currentId] = (rotAngleById[currentId] || 0) + (360 / TOTAL_BEADS);
+    st.rounds = roundsOf(currentId, st.count);
+    if(meta.today > 0 && meta.day === dayKey(0)) meta.today--;
+    if(meta.lifetime > 0) meta.lifetime--;
+    if(st.target === Infinity || st.count < st.target) st.hitTarget = false;
+    notifyHost(currentId, st.count, -1);
+    render();
+    save();
+  });
+
+  resetBtn.addEventListener("click", function(){
+    var d = dhikrOf(currentId);
+    var now = Date.now();
+    if(!(now - (resetBtn._t || 0) < 3000)){
+      resetBtn._t = now;
+      showToast("برای صفر کردن «" + d.label + "» دوباره بزن", 2800);
+      return;
+    }
+    resetBtn._t = 0;
+    var st = ensureState(d);
+    st.count = 0;
+    st.rounds = 0;
+    st.hitTarget = false;
+    rotAngleById[currentId] = 0;
+    showToast("شمارش «" + d.label + "» صفر شد");
+    render();
+    save();
+  });
+
+  soundBtn.addEventListener("click", function(){
+    effectsOn = !effectsOn;
+    soundBtn.textContent = effectsOn ? "🔔" : "🔕";
+    soundBtn.setAttribute("aria-pressed", effectsOn ? "true" : "false");
+    if(effectsOn) ensureAudio();
+    save();
+  });
+
+  themeBtn.addEventListener("click", function(){
+    var cur = document.documentElement.dataset.theme || "dark";
+    var next = THEME_CYCLE[(THEME_CYCLE.indexOf(cur) + 1) % THEME_CYCLE.length];
+    applyTheme(next);
+    save();
+  });
+
+  $("readBtn").addEventListener("click", handleTap);
+  document.querySelectorAll(".ph").forEach(function(p){
+    p.addEventListener("click", function(){
+      var was = p.classList.contains("on");
+      document.querySelectorAll(".ph.on").forEach(function(q){ q.classList.remove("on"); });
+      p.classList.toggle("on", !was);
+    });
+  });
+  function changeFontSize(delta){
+    meta.fs = Math.min(38, Math.max(18, meta.fs + delta));
+    $("ayah").style.setProperty("--fs", meta.fs + "px");
+    save();
+  }
+  $("bigger").onclick = function(){ changeFontSize(2); };
+  $("smaller").onclick = function(){ changeFontSize(-2); };
+  $("meanBtn").onclick = function(){
+    var hidden = $("mean").hidden;
+    $("mean").hidden = !hidden;
+    this.classList.toggle("active", hidden);
+    this.setAttribute("aria-pressed", hidden ? "true" : "false");
+  };
+
+  $("customCancel").onclick = function(){ $("customModal").hidden = true; };
+  $("customModal").addEventListener("click", function(e){
+    if(e.target === $("customModal")) $("customModal").hidden = true;
+  });
+  $("customSave").onclick = function(){
+    var label = ($("customTitle").value || "").trim();
+    if(!label){ showToast("عنوان ذکر را بنویسید"); return; }
+    var tVal = Math.max(1, sanitizeCount($("customTarget").value) || 100);
+    var id = "c_" + Date.now();
+    var color = CUSTOM_COLORS[customDhikrs.length % CUSTOM_COLORS.length];
+    var obj = { id:id, label:label, material:"دلخواه", color:color, target:tVal, custom:true };
+    customDhikrs.push(obj);
+    ensureState(obj);
+    $("customModal").hidden = true;
+    buildChips();
+    setCurrent(id);
+    showToast("ذکر «" + label + "» اضافه شد");
+  };
+
+  var resizeTimer;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(layoutBeads, 100);
+  });
+
+  // ---------- init ----------
+  load();
+  // Apply optional URL theme override (e.g. ?theme=glass when embedded in Family Rose)
+  try{
+    var params = new URLSearchParams(window.location.search);
+    var tParam = params.get("theme");
+    if(tParam && THEME_CYCLE.indexOf(tParam) >= 0) applyTheme(tParam);
+  }catch(e){}
+  if(!THEME_CYCLE.includes(document.documentElement.dataset.theme)) applyTheme("dark");
+
+  soundBtn.textContent = effectsOn ? "🔔" : "🔕";
+  soundBtn.setAttribute("aria-pressed", effectsOn ? "true" : "false");
+
+  var todayKey = dayKey(0);
+  if(meta.day !== todayKey){
+    meta.today = 0;
+    if(meta.day !== dayKey(-1)) meta.streak = 0;
+  }
+  $("ayah").style.setProperty("--fs", meta.fs + "px");
+  buildChips();
+  buildTargetPills();
+  buildBeads();
+  render();
+})();
+</script>
+</body>
+</html>

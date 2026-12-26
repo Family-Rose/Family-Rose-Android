@@ -54,6 +54,8 @@ fun SettingsDialog(
     val scope = rememberCoroutineScope()
     val palette = LocalRosePalette.current
     val isPlaying by AdhanAudioPlayer.isPlaying.collectAsState()
+    var playingTrackId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isPlaying) { if (!isPlaying) playingTrackId = null }
 
     var cityQuery by remember { mutableStateOf("") }
     var onlineCities by remember { mutableStateOf<List<CityInfo>>(emptyList()) }
@@ -288,13 +290,18 @@ fun SettingsDialog(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 IconButton(
                                     onClick = {
-                                        if (isPlaying) AdhanAudioPlayer.stop()
-                                        else AdhanAudioPlayer.playTrack(context, track.id, session.adhanRingtoneUri)
+                                        if (isPlaying && playingTrackId == track.id) {
+                                            AdhanAudioPlayer.stop()
+                                            playingTrackId = null
+                                        } else {
+                                            playingTrackId = track.id
+                                            AdhanAudioPlayer.playTrack(context, track.id, session.adhanRingtoneUri)
+                                        }
                                     },
                                     modifier = Modifier.size(30.dp)
                                 ) {
                                     Icon(
-                                        if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                        if (isPlaying && playingTrackId == track.id) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                         contentDescription = "پخش",
                                         tint = palette.accent,
                                         modifier = Modifier.size(18.dp)
@@ -348,7 +355,7 @@ fun SettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("اختلاف هلال قمری", fontSize = 12.sp, color = palette.text)
+                    Text("اختلاف هلال قمری (مبنای مدنی ایران)", fontSize = 12.sp, color = palette.text)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = {
                             sessionPrefs.setHijriOffset(session.hijriOffsetDays - 1)

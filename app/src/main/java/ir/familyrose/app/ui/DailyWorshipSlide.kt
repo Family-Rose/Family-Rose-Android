@@ -40,6 +40,7 @@ fun DailyWorshipSlide(
     chellehs: List<ChellehEntity>,
     chellehItems: List<ChellehItemEntity>,
     chellehLogs: List<ChellehLogEntity>,
+    allChellehLogs: List<ChellehLogEntity> = chellehLogs,
     onAddTask: (String) -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
     onSetPrayerStatus: (PrayerSlot, String) -> Unit,
@@ -48,9 +49,10 @@ fun DailyWorshipSlide(
     onFullQadaDay: () -> Unit,
     onSetFasting: (String) -> Unit,
     onAddChelleh: (String, String, List<String>) -> Unit,
+    onDeleteChelleh: (String) -> Unit = {},
     onToggleChellehItem: (String, String) -> Unit
 ) {
-    var subTab by remember { mutableIntStateOf(0) } // 0=Prayers & Tasks, 1=Chellehs, 2=Qada & Fasting
+    var subTab by remember { mutableIntStateOf(0) } // 0=Prayers & Tasks, 1=Chellehs, 2=Qada & Fasting, 3=Tasbih
     val todayLocal = remember { PersianDateUtil.todayLocal() }
     val todayIso = remember(todayLocal) { PersianDateUtil.todayIso() }
     val prayerTimes = remember(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes) {
@@ -73,7 +75,7 @@ fun DailyWorshipSlide(
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val subTabs = listOf("نماز و کارها", "چله‌ها", "قضا و روزه")
+            val subTabs = listOf("نماز و کارها", "چله‌ها", "قضا و روزه", "تسبیح")
             subTabs.forEachIndexed { idx, label ->
                 val active = subTab == idx
                 Box(
@@ -87,7 +89,8 @@ fun DailyWorshipSlide(
                 ) {
                     Text(
                         label,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
+                        maxLines = 1,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         color = if (active) AppColors.Bg else AppColors.Text
                     )
@@ -117,7 +120,9 @@ fun DailyWorshipSlide(
                 chellehs = chellehs,
                 items = chellehItems,
                 logs = chellehLogs,
+                allLogs = allChellehLogs,
                 onAddChelleh = onAddChelleh,
+                onDeleteChelleh = onDeleteChelleh,
                 onToggleItem = onToggleChellehItem
             )
             2 -> QadaAndFastingSubSlide(
@@ -128,6 +133,10 @@ fun DailyWorshipSlide(
                 onAdjustQada = onAdjustQada,
                 onFullQadaDay = onFullQadaDay,
                 onSetFasting = onSetFasting
+            )
+            3 -> TasbihWebView(
+                themeMode = if (session.isDarkMode) "glass" else "light",
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -307,12 +316,16 @@ private fun ChellehsSubSlide(
     chellehs: List<ChellehEntity>,
     items: List<ChellehItemEntity>,
     logs: List<ChellehLogEntity>,
+    allLogs: List<ChellehLogEntity>,
     onAddChelleh: (String, String, List<String>) -> Unit,
+    onDeleteChelleh: (String) -> Unit,
     onToggleItem: (String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var cType by remember { mutableStateOf("do") }
     var linesText by remember { mutableStateOf("") }
+    var feedbackMsg by remember { mutableStateOf<Pair<String, Boolean>?>(null) } // message to isError
+    var pendingDelete by remember { mutableStateOf<ChellehEntity?>(null) }
     val checkedItemIds = remember(logs) { logs.map { it.itemId }.toSet() }
 
     LazyColumn(
@@ -335,34 +348,56 @@ private fun ChellehsSubSlide(
                     FilterChip(
                         selected = cType == "do",
                         onClick = { cType = "do" },
-                        label = { Text("انجام‌دادنی") },
+                        label = { Text("انجام‌دادنی ✨") },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = cType == "avoid",
                         onClick = { cType = "avoid" },
-                        label = { Text("ترک‌کردنی") },
+                        label = { Text("ترک‌کردنی 🛡️") },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
-                    label = { Text("عنوان چله") },
+                    onValueChange = {
+                        title = it
+                        if (feedbackMsg?.second == true) feedbackMsg = null
+                    },
+                    label = { Text("عنوان چله (مثلاً ترک غیبت یا نماز شب)") },
                     singleLine = true,
+                    isError = feedbackMsg?.second == true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = linesText,
                     onValueChange = { linesText = it },
-                    label = { Text("موارد چله (هر مورد در یک خط)") },
+                    label = { Text("موارد روزانه — اختیاری (هر مورد در یک خط)") },
+                    placeholder = { Text("اگر خالی بگذارید، خود عنوان چله ثبت می‌شود", fontSize = 11.sp) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
+                feedbackMsg?.let { (msg, isErr) ->
+                    Text(
+                        msg,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isErr) AppColors.Red else AppColors.Green
+                    )
+                }
                 Button(
                     onClick = {
-                        onAddChelleh(title, cType, linesText.lines())
-                        title = ""; linesText = ""
+                        val cleanTitle = title.trim()
+                        if (cleanTitle.isEmpty()) {
+                            feedbackMsg = "لطفاً اول عنوان چله را بنویسید." to true
+                        } else {
+                            val parsed = linesText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                            val finalItems = if (parsed.isEmpty()) listOf(cleanTitle) else parsed
+                            onAddChelleh(cleanTitle, cType, finalItems)
+                            feedbackMsg = "چلهٔ «$cleanTitle» با موفقیت شروع شد ✨" to false
+                            title = ""
+                            linesText = ""
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.Rose),
                     modifier = Modifier.fillMaxWidth()
@@ -372,38 +407,73 @@ private fun ChellehsSubSlide(
             }
         }
 
+        if (chellehs.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(AppColors.Card)
+                        .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp))
+                        .padding(22.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "هنوز چله‌ای ثبت نکرده‌اید؛ از کادر بالا اولین چلهٔ ۴۰ روزهٔ خودتان را شروع کنید.",
+                        fontSize = 12.sp,
+                        color = AppColors.Muted
+                    )
+                }
+            }
+        }
+
         items(chellehs, key = { it.id }) { ch ->
             val chItems = items.filter { it.chellehId == ch.id }
             val dayNum = (PersianDateUtil.daysBetween(ch.startDate, todayIso) + 1).coerceIn(1, ch.durationDays)
+            val completedDays = allLogs.filter { it.chellehId == ch.id }.map { it.logDate }.distinct().size
+            val progress = (completedDays.toFloat() / ch.durationDays.coerceAtLeast(1)).coerceIn(0f, 1f)
+            val accent = if (ch.chellehType == "avoid") AppColors.Rose else AppColors.Green
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(AppColors.Card)
-                    .border(1.dp, AppColors.Border, RoundedCornerShape(16.dp))
+                    .border(1.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                     .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(ch.title, fontWeight = FontWeight.Bold, color = AppColors.Text)
-                    Text(
-                        "${if (ch.chellehType == "avoid") "ترک" else "انجام"} • روز ${PersianDateUtil.toFaDigits(dayNum)}/${PersianDateUtil.toFaDigits(ch.durationDays)}",
-                        fontSize = 11.sp,
-                        color = AppColors.Rose
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(ch.title, fontWeight = FontWeight.Bold, color = AppColors.Text)
+                        Text(
+                            "${if (ch.chellehType == "avoid") "ترک‌کردنی" else "انجام‌دادنی"} • روز ${PersianDateUtil.toFaDigits(dayNum)}/${PersianDateUtil.toFaDigits(ch.durationDays)} • ${PersianDateUtil.toFaDigits(completedDays)} روز موفق",
+                            fontSize = 11.sp,
+                            color = accent
+                        )
+                    }
+                    IconButton(onClick = { pendingDelete = ch }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف چله", tint = AppColors.Muted, modifier = Modifier.size(18.dp))
+                    }
                 }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(99.dp)),
+                    color = accent,
+                    trackColor = AppColors.Soft
+                )
                 chItems.forEach { item ->
                     val checked = item.id in checkedItemIds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(AppColors.Soft)
+                            .background(if (checked) accent.copy(alpha = 0.16f) else AppColors.Soft)
+                            .border(1.dp, if (checked) accent else Color.Transparent, RoundedCornerShape(10.dp))
                             .clickable { onToggleItem(ch.id, item.id) }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -411,7 +481,7 @@ private fun ChellehsSubSlide(
                         Icon(
                             imageVector = if (checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                             contentDescription = null,
-                            tint = if (checked) AppColors.Green else AppColors.Muted,
+                            tint = if (checked) accent else AppColors.Muted,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -420,6 +490,24 @@ private fun ChellehsSubSlide(
                 }
             }
         }
+    }
+
+    pendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            containerColor = AppColors.Card,
+            title = { Text("حذف چله؟", color = AppColors.Text, fontWeight = FontWeight.Bold) },
+            text = { Text("چلهٔ «${target.title}» و تمام تیک‌های آن حذف می‌شوند.", color = AppColors.Muted, fontSize = 12.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteChelleh(target.id)
+                    pendingDelete = null
+                }) { Text("بله، حذف شود", color = AppColors.Red, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("انصراف", color = AppColors.Muted) }
+            }
+        )
     }
 }
 

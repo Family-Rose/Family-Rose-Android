@@ -47,4 +47,31 @@ class CoreLogicTest {
         assertTrue(ReligiousDuesUtil.reminderLabelFor(30) != null)
         assertEquals(null, ReligiousDuesUtil.reminderLabelFor(12))
     }
+
+    @Test
+    fun hijriCivilMatchesOfficialIranianDates1405() {
+        val today = LocalDate.of(2026, 12, 26) // 5 Dey 1405
+        val hToday = PersianDateUtil.toHijriDate(today)
+        assertEquals(1448, hToday.year)
+        assertEquals(7, hToday.month)
+        assertEquals(16, hToday.day)
+        assertEquals("رجب", hToday.monthName)
+
+        // 2 Dey 1405 = 13 Rajab 1448 (Wiladat Imam Ali)
+        assertEquals(Triple(1448, 7, 13), PersianDateUtil.gregorianToHijriCivil(2026, 12, 23))
+        // 16 Dey 1405 = 27 Rajab 1448 (Mab'ath)
+        assertEquals(Triple(1448, 7, 27), PersianDateUtil.gregorianToHijriCivil(2027, 1, 6))
+        // 4 Bahman 1405 = 15 Sha'ban 1448
+        assertEquals(Triple(1448, 8, 15), PersianDateUtil.gregorianToHijriCivil(2027, 1, 24))
+        // 19 Bahman 1405 = 1 Ramadan 1448
+        assertEquals(Triple(1448, 9, 1), PersianDateUtil.gregorianToHijriCivil(2027, 2, 8))
+        // 19 Esfand 1405 = 1 Shawwal 1448 (Eid al-Fitr)
+        assertEquals(Triple(1448, 10, 1), PersianDateUtil.gregorianToHijriCivil(2027, 3, 10))
+        // 6 Khordad 1405 = 10 Dhul-Hijjah 1447 (Eid al-Adha)
+        assertEquals(Triple(1447, 12, 10), PersianDateUtil.gregorianToHijriCivil(2026, 5, 27))
+
+        // Manual offset applies cleanly
+        assertEquals(15, PersianDateUtil.toHijriDate(today, offsetDays = -1).day)
+        assertEquals(17, PersianDateUtil.toHijriDate(today, offsetDays = 1).day)
+    }
 }

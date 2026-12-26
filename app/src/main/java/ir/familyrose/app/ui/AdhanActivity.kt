@@ -96,7 +96,8 @@ class AdhanActivity : ComponentActivity(), SensorEventListener {
         }
 
         setContent {
-            ProvideRoseTheme(session) {
+            val liveSession by app.sessionPrefs.sessionFlow.collectAsState()
+            ProvideRoseTheme(liveSession) {
                 MaterialTheme(typography = FamilyRoseTypography) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         AdhanScreen(
@@ -187,8 +188,8 @@ private fun AdhanScreen(
     val triple = remember(todayLocal, session.hijriOffsetDays) {
         PersianDateUtil.tripleFor(todayLocal, session.hijriOffsetDays)
     }
-    val prayerTimes = remember(todayLocal, session.cityLat, session.cityLon) {
-        PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon)
+    val prayerTimes = remember(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes) {
+        PrayerTimeCalculator.calculate(todayLocal, session.cityLat, session.cityLon, session.adhanTimeOffsetMinutes)
     }
     val qiblaBearing = remember(session.cityLat, session.cityLon) {
         calculateQiblaBearing(session.cityLat, session.cityLon)

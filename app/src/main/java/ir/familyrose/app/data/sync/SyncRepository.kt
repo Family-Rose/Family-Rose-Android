@@ -43,6 +43,7 @@ class SyncRepository(
     fun observeChellehs(): Flow<List<ChellehEntity>> = chellehDao.observeChellehs()
     fun observeChellehItems(): Flow<List<ChellehItemEntity>> = chellehDao.observeItems()
     fun observeChellehLogs(dateIso: String): Flow<List<ChellehLogEntity>> = chellehDao.observeLogsForDate(dateIso)
+    fun observeAllChellehLogs(): Flow<List<ChellehLogEntity>> = chellehDao.observeAllLogs()
     fun observeDisciplineRows(): Flow<List<DisciplineRowEntity>> = discDao.observeRows()
     fun observeDisciplineLogs(): Flow<List<DisciplineLogEntity>> = discDao.observeLogs()
     fun observePersonalEvents(): Flow<List<PersonalEventEntity>> = eventDao.observeAll()
@@ -335,10 +336,13 @@ class SyncRepository(
     }
 
     // --- Chellehs ---
-    suspend fun addChelleh(title: String, chellehType: String, itemTitles: List<String>, startDate: String) {
+    suspend fun addChelleh(title: String, chellehType: String, itemTitles: List<String>, startDate: String): Boolean {
         val cleanTitle = title.trim()
-        val cleanItems = itemTitles.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleanTitle.isEmpty() || cleanItems.isEmpty()) return
+        if (cleanTitle.isEmpty()) return false
+        val parsedItems = itemTitles.map { it.trim() }.filter { it.isNotEmpty() }
+        // If user leaves the optional per-line items blank, use the chelleh title itself as the daily item
+        // so adding a single-goal chelleh (e.g. "ترک غیبت") works on the first tap.
+        val cleanItems = if (parsedItems.isEmpty()) listOf(cleanTitle) else parsedItems
 
         val familyId = famId()
         val memberId = memId()
@@ -355,7 +359,14 @@ class SyncRepository(
             put("start_date", startDate)
             put("duration_days", 40)
         }
-        enqueueAndSync("chellehs", "CHELLEH_UPSERT", chellehId, chellehPayload)
+        queueDao.enqueue(
+            SyncQueueEntity(
+                tableName = "chellehs",
+                operation = "CHELLEH_UPSERT",
+                recordId = chellehId,
+                payloadJson = chellehPayload.toString()
+            )
+        )
 
         val items = cleanItems.mapIndexed { idx, line ->
             val itemId = UUID.randomUUID().toString()
@@ -365,11 +376,28 @@ class SyncRepository(
                 put("title", line)
                 put("sort_order", idx)
             }
-            queueDao.enqueue(SyncQueueEntity(tableName = "chelleh_items", operation = "CHELLEH_ITEM_UPSERT", recordId = itemId, payloadJson = itemPayload.toString()))
+            queueDao.enqueue(
+                SyncQueueEntity(
+                    tableName = "chelleh_items",
+                    operation = "CHELLEH_ITEM_UPSERT",
+                    recordId = itemId,
+                    payloadJson = itemPayload.toString()
+                )
+            )
             ChellehItemEntity(itemId, chellehId, line, idx, isDirty = true)
         }
         chellehDao.upsertItems(items)
+        CalendarStatusService.refreshIfEnabled(context)
         SyncWorker.enqueueImmediate(context)
+        return true
+    }
+
+    suspend fun deleteChelleh(chellehId: String) {
+        chellehDao.deleteLogsForChelleh(chellehId)
+        chellehDao.deleteItemsForChelleh(chellehId)
+        chellehDao.deleteChellehById(chellehId)
+        val payload = buildJsonObject { put("id", chellehId) }
+        enqueueAndSync("chellehs", "CHELLEH_DELETE", chellehId, payload)
     }
 
     suspend fun toggleChellehItem(chellehId: String, itemId: String, dateIso: String) {
@@ -552,46 +580,64 @@ class SyncRepository(
     private suspend fun flushQueue(token: String, familyId: String, memberId: String) {
         val pending = queueDao.getAllPending()
         for (item in pending) {
-            val rawObj = Json.parseToJsonElement(item.payloadJson).jsonObject
-            val fixed = fixOfflineIds(rawObj, familyId, memberId)
-            when (item.operation) {
-                "UPSERT" -> api.upsert(token, "tasks?on_conflict=id", fixed)
-                "TASK_LOG_INSERT" -> api.upsert(token, "task_logs?on_conflict=task_id,member_id,log_date", fixed)
-                "TASK_LOG_DELETE" -> {
-                    val tid = fixed["task_id"].toString().trim('"')
-                    val d = fixed["log_date"].toString().trim('"')
-                    api.deleteByQuery(token, "task_logs?task_id=eq.$tid&member_id=eq.$memberId&log_date=eq.$d")
+            try {
+                val rawObj = Json.parseToJsonElement(item.payloadJson).jsonObject
+                val fixed = fixOfflineIds(rawObj, familyId, memberId)
+                when (item.operation) {
+                    "UPSERT" -> api.upsert(token, "tasks?on_conflict=id", fixed)
+                    "TASK_LOG_INSERT" -> api.upsert(token, "task_logs?on_conflict=task_id,member_id,log_date", fixed)
+                    "TASK_LOG_DELETE" -> {
+                        val tid = fixed["task_id"].toString().trim('"')
+                        val d = fixed["log_date"].toString().trim('"')
+                        api.deleteByQuery(token, "task_logs?task_id=eq.$tid&member_id=eq.$memberId&log_date=eq.$d")
+                    }
+                    "PRAYER_UPSERT" -> api.upsert(token, "prayer_logs?on_conflict=member_id,prayer_date,prayer_name", fixed)
+                    "DAY_MODE_UPSERT" -> api.upsert(token, "worship_day_modes?on_conflict=member_id,log_date", fixed)
+                    "QADA_UPSERT" -> api.upsert(token, "qada_bank?on_conflict=member_id,prayer_name", fixed)
+                    "FASTING_UPSERT" -> api.upsert(token, "fasting_logs?on_conflict=member_id,fast_date", fixed)
+                    "CHELLEH_UPSERT" -> api.upsert(token, "chellehs?on_conflict=id", fixed)
+                    "CHELLEH_DELETE" -> {
+                        val cid = fixed["id"].toString().trim('"')
+                        api.deleteByQuery(token, "chellehs?id=eq.$cid")
+                    }
+                    "CHELLEH_ITEM_UPSERT" -> api.upsert(token, "chelleh_items?on_conflict=id", fixed)
+                    "CHELLEH_LOG_INSERT" -> api.upsert(token, "chelleh_logs?on_conflict=item_id,log_date", fixed)
+                    "CHELLEH_LOG_DELETE" -> {
+                        val itemId = fixed["item_id"].toString().trim('"')
+                        val d = fixed["log_date"].toString().trim('"')
+                        api.deleteByQuery(token, "chelleh_logs?item_id=eq.$itemId&log_date=eq.$d")
+                    }
+                    "DISC_ROW_UPSERT" -> api.upsert(token, "discipline_rows?on_conflict=id", fixed)
+                    "DISC_ROW_DELETE" -> {
+                        val id = fixed["id"].toString().trim('"')
+                        api.deleteByQuery(token, "discipline_rows?id=eq.$id")
+                    }
+                    "DISC_LOG_INSERT" -> api.upsert(token, "discipline_logs?on_conflict=row_id,member_id,day_index", fixed)
+                    "DISC_LOG_DELETE" -> {
+                        val rid = fixed["row_id"].toString().trim('"')
+                        val idx = fixed["day_index"].toString().trim('"')
+                        api.deleteByQuery(token, "discipline_logs?row_id=eq.$rid&member_id=eq.$memberId&day_index=eq.$idx")
+                    }
+                    "EVENT_UPSERT" -> api.upsert(token, "personal_events?on_conflict=id", fixed)
+                    "EVENT_DELETE" -> {
+                        val id = fixed["id"].toString().trim('"')
+                        api.deleteByQuery(token, "personal_events?id=eq.$id")
+                    }
                 }
-                "PRAYER_UPSERT" -> api.upsert(token, "prayer_logs?on_conflict=member_id,prayer_date,prayer_name", fixed)
-                "DAY_MODE_UPSERT" -> api.upsert(token, "worship_day_modes?on_conflict=member_id,log_date", fixed)
-                "QADA_UPSERT" -> api.upsert(token, "qada_bank?on_conflict=member_id,prayer_name", fixed)
-                "FASTING_UPSERT" -> api.upsert(token, "fasting_logs?on_conflict=member_id,fast_date", fixed)
-                "CHELLEH_UPSERT" -> api.upsert(token, "chellehs?on_conflict=id", fixed)
-                "CHELLEH_ITEM_UPSERT" -> api.upsert(token, "chelleh_items?on_conflict=id", fixed)
-                "CHELLEH_LOG_INSERT" -> api.upsert(token, "chelleh_logs?on_conflict=item_id,log_date", fixed)
-                "CHELLEH_LOG_DELETE" -> {
-                    val itemId = fixed["item_id"].toString().trim('"')
-                    val d = fixed["log_date"].toString().trim('"')
-                    api.deleteByQuery(token, "chelleh_logs?item_id=eq.$itemId&log_date=eq.$d")
+                queueDao.deleteById(item.id)
+            } catch (ex: SupabaseHttpException) {
+                if (ex.code == 401) throw ex
+                val nextRetry = item.retryCount + 1
+                val isPermanentClientError = ex.code in 400..499 && ex.code != 408 && ex.code != 429
+                if (isPermanentClientError && nextRetry >= 5) {
+                    // Drop poison-pill row after repeated permanent failures so other syncs are never blocked.
+                    queueDao.deleteById(item.id)
+                } else {
+                    queueDao.markFailed(item.id, nextRetry, "HTTP ${ex.code}: ${ex.message?.take(120)}")
                 }
-                "DISC_ROW_UPSERT" -> api.upsert(token, "discipline_rows?on_conflict=id", fixed)
-                "DISC_ROW_DELETE" -> {
-                    val id = fixed["id"].toString().trim('"')
-                    api.deleteByQuery(token, "discipline_rows?id=eq.$id")
-                }
-                "DISC_LOG_INSERT" -> api.upsert(token, "discipline_logs?on_conflict=row_id,member_id,day_index", fixed)
-                "DISC_LOG_DELETE" -> {
-                    val rid = fixed["row_id"].toString().trim('"')
-                    val idx = fixed["day_index"].toString().trim('"')
-                    api.deleteByQuery(token, "discipline_logs?row_id=eq.$rid&member_id=eq.$memberId&day_index=eq.$idx")
-                }
-                "EVENT_UPSERT" -> api.upsert(token, "personal_events?on_conflict=id", fixed)
-                "EVENT_DELETE" -> {
-                    val id = fixed["id"].toString().trim('"')
-                    api.deleteByQuery(token, "personal_events?id=eq.$id")
-                }
+            } catch (ex: Exception) {
+                queueDao.markFailed(item.id, item.retryCount + 1, ex.message?.take(120))
             }
-            queueDao.deleteById(item.id)
         }
     }
 
@@ -635,58 +681,103 @@ class SyncRepository(
         taskDao.upsertAll(mergedTasks)
         if (remoteTasks.isEmpty()) taskDao.clearSynced() else taskDao.pruneSyncedNotIn(remoteTasks.map { it.id })
 
-        val rPrayers = runCatching { api.fetchPrayerLogs(token, memberId, today) }.getOrDefault(emptyList())
-        prayerDao.upsertAll(rPrayers.map {
-            PrayerLogEntity(it.id, it.familyId, it.memberId, it.prayerDate, it.prayerName, it.status, it.pointsAwarded, isDirty = false)
-        })
+        val rPrayers = runCatching { api.fetchPrayerLogs(token, memberId, today) }.getOrNull()
+        if (rPrayers != null) {
+            val dirtyPrayerKeys = prayerDao.getForDateOnce(today).filter { it.isDirty }.map { it.prayerName }.toSet()
+            prayerDao.upsertAll(rPrayers.filter { it.prayerName !in dirtyPrayerKeys }.map {
+                PrayerLogEntity(it.id, it.familyId, it.memberId, it.prayerDate, it.prayerName, it.status, it.pointsAwarded, isDirty = false)
+            })
+        }
 
-        val rMode = runCatching { api.fetchDayModes(token, memberId, today) }.getOrDefault(emptyList()).firstOrNull()
+        val rMode = runCatching { api.fetchDayModes(token, memberId, today) }.getOrNull()?.firstOrNull()
         if (rMode != null) {
             prayerDao.upsertDayMode(WorshipDayModeEntity(rMode.id, rMode.familyId, rMode.memberId, rMode.logDate, rMode.dayMode, isDirty = false))
         }
 
-        val rQada = runCatching { api.fetchQadaBank(token, memberId) }.getOrDefault(emptyList())
-        prayerDao.upsertAllQada(rQada.map { QadaBankEntity(it.id, it.memberId, it.prayerName, it.remainingCount, isDirty = false) })
+        val rQada = runCatching { api.fetchQadaBank(token, memberId) }.getOrNull()
+        if (rQada != null) {
+            val dirtyQada = prayerDao.getQadaBankOnce().filter { it.isDirty }.map { it.prayerName }.toSet()
+            prayerDao.upsertAllQada(rQada.filter { it.prayerName !in dirtyQada }.map {
+                QadaBankEntity(it.id, it.memberId, it.prayerName, it.remainingCount, isDirty = false)
+            })
+        }
 
-        val rFast = runCatching { api.fetchFastings(token, memberId, today) }.getOrDefault(emptyList()).firstOrNull()
+        val rFast = runCatching { api.fetchFastings(token, memberId, today) }.getOrNull()?.firstOrNull()
         if (rFast != null) {
             prayerDao.upsertFasting(FastingLogEntity(rFast.id, rFast.familyId, rFast.memberId, rFast.fastDate, rFast.fastType, isDirty = false))
         }
 
-        val rChellehs = runCatching { api.fetchChellehs(token, familyId) }.getOrDefault(emptyList())
-        val rItems = runCatching { api.fetchChellehItems(token) }.getOrDefault(emptyList())
-        val rCLogs = runCatching { api.fetchChellehLogs(token, today) }.getOrDefault(emptyList())
-        chellehDao.upsertChellehs(rChellehs.map {
-            ChellehEntity(it.id, it.familyId, it.ownerId, it.title, it.chellehType ?: "do", it.startDate, it.durationDays, isDirty = false)
-        })
-        chellehDao.upsertItems(rItems.map { ChellehItemEntity(it.id, it.chellehId, it.title, it.sortOrder, isDirty = false) })
-        chellehDao.upsertLogs(rCLogs.map { ChellehLogEntity(it.id, it.chellehId, it.itemId, it.memberId, it.logDate, isDirty = false) })
+        val rChellehs = runCatching { api.fetchChellehs(token, familyId) }.getOrNull()
+        val rItems = runCatching { api.fetchChellehItems(token) }.getOrNull()
+        val rCLogs = runCatching { api.fetchChellehLogs(token, today) }.getOrNull()
+        if (rChellehs != null) {
+            val localChellehs = chellehDao.getChellehsOnce().associateBy { it.id }
+            val mergedChellehs = rChellehs.map {
+                val loc = localChellehs[it.id]
+                if (loc != null && loc.isDirty) loc
+                else ChellehEntity(it.id, it.familyId, it.ownerId, it.title, it.chellehType ?: "do", it.startDate, it.durationDays, isDirty = false)
+            }
+            chellehDao.upsertChellehs(mergedChellehs)
+            if (rChellehs.isEmpty()) chellehDao.clearSyncedChellehs() else chellehDao.pruneSyncedChellehs(rChellehs.map { it.id })
+        }
+        if (rItems != null) {
+            val localItems = chellehDao.getItemsOnce().associateBy { it.id }
+            chellehDao.upsertItems(rItems.map {
+                val loc = localItems[it.id]
+                if (loc != null && loc.isDirty) loc
+                else ChellehItemEntity(it.id, it.chellehId, it.title, it.sortOrder, isDirty = false)
+            })
+            if (rItems.isEmpty()) chellehDao.clearSyncedItems() else chellehDao.pruneSyncedItems(rItems.map { it.id })
+        }
+        if (rCLogs != null) {
+            val dirtyItemDates = chellehDao.getLogsForDateOnce(today).filter { it.isDirty }.map { it.itemId to it.logDate }.toSet()
+            chellehDao.upsertLogs(rCLogs.filter { (it.itemId to it.logDate) !in dirtyItemDates }.map {
+                ChellehLogEntity(it.id, it.chellehId, it.itemId, it.memberId, it.logDate, isDirty = false)
+            })
+        }
 
-        val rDiscRows = runCatching { api.fetchDisciplineRows(token, memberId) }.getOrDefault(emptyList())
-        val rDiscLogs = runCatching { api.fetchDisciplineLogs(token, memberId) }.getOrDefault(emptyList())
-        discDao.upsertRows(rDiscRows.map { DisciplineRowEntity(it.id, it.familyId, it.memberId, it.title, it.sortOrder, isDirty = false) })
-        if (rDiscRows.isEmpty()) discDao.clearSyncedRows() else discDao.pruneSyncedRows(rDiscRows.map { it.id })
-        discDao.upsertLogs(rDiscLogs.map { DisciplineLogEntity(it.id, it.rowId, it.memberId, it.dayIndex, isDirty = false) })
+        val rDiscRows = runCatching { api.fetchDisciplineRows(token, memberId) }.getOrNull()
+        val rDiscLogs = runCatching { api.fetchDisciplineLogs(token, memberId) }.getOrNull()
+        if (rDiscRows != null) {
+            val localDiscRows = discDao.getRowsOnce().associateBy { it.id }
+            discDao.upsertRows(rDiscRows.map {
+                val loc = localDiscRows[it.id]
+                if (loc != null && loc.isDirty) loc
+                else DisciplineRowEntity(it.id, it.familyId, it.memberId, it.title, it.sortOrder, isDirty = false)
+            })
+            if (rDiscRows.isEmpty()) discDao.clearSyncedRows() else discDao.pruneSyncedRows(rDiscRows.map { it.id })
+        }
+        if (rDiscLogs != null) {
+            val dirtyDiscKeys = discDao.getLogsOnce().filter { it.isDirty }.map { it.rowId to it.dayIndex }.toSet()
+            discDao.upsertLogs(rDiscLogs.filter { (it.rowId to it.dayIndex) !in dirtyDiscKeys }.map {
+                DisciplineLogEntity(it.id, it.rowId, it.memberId, it.dayIndex, isDirty = false)
+            })
+        }
 
-        val rEvents = runCatching { api.fetchPersonalEvents(token, familyId) }.getOrDefault(emptyList())
-        eventDao.upsertAll(rEvents.map {
-            PersonalEventEntity(
-                id = it.id,
-                familyId = it.familyId,
-                memberId = it.memberId,
-                title = it.title,
-                category = it.category,
-                calendarType = it.calendarType,
-                eventMonth = it.eventMonth,
-                eventDay = it.eventDay,
-                eventYear = it.eventYear,
-                colorHex = it.colorHex,
-                isRecurring = it.isRecurring,
-                notifyEnabled = it.notifyEnabled,
-                notes = it.notes,
-                isDirty = false
-            )
-        })
-        if (rEvents.isEmpty()) eventDao.clearSynced() else eventDao.pruneSyncedNotIn(rEvents.map { it.id })
+        val rEvents = runCatching { api.fetchPersonalEvents(token, familyId) }.getOrNull()
+        if (rEvents != null) {
+            val localEvents = eventDao.getAllOnce().associateBy { it.id }
+            eventDao.upsertAll(rEvents.map {
+                val loc = localEvents[it.id]
+                if (loc != null && loc.isDirty) loc
+                else PersonalEventEntity(
+                    id = it.id,
+                    familyId = it.familyId,
+                    memberId = it.memberId,
+                    title = it.title,
+                    category = it.category,
+                    calendarType = it.calendarType,
+                    eventMonth = it.eventMonth,
+                    eventDay = it.eventDay,
+                    eventYear = it.eventYear,
+                    colorHex = it.colorHex,
+                    isRecurring = it.isRecurring,
+                    notifyEnabled = it.notifyEnabled,
+                    notes = it.notes,
+                    isDirty = false
+                )
+            })
+            if (rEvents.isEmpty()) eventDao.clearSynced() else eventDao.pruneSyncedNotIn(rEvents.map { it.id })
+        }
     }
 }

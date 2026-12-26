@@ -115,6 +115,7 @@ fun DisciplineMatrixSlide(
                     modifier = Modifier.weight(1f)
                 )
                 Button(
+                    enabled = newRowTitle.isNotBlank(),
                     onClick = {
                         onAddRow(newRowTitle)
                         newRowTitle = ""

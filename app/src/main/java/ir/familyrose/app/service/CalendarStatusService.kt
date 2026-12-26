@@ -382,10 +382,10 @@ class CalendarStatusService : Service() {
         val monthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accentColor
             textAlign = Paint.Align.CENTER
-            textSize = 24f
+            textSize = if (monthName.length >= 8) 18f else if (monthName.length >= 6) 20f else 23f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
-        canvas.drawText(monthName.take(6), size / 2f, 102f, monthPaint)
+        canvas.drawText(monthName, size / 2f, 102f, monthPaint)
         return bmp
     }
 
