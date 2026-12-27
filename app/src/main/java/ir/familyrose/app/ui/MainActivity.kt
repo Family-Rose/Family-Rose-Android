@@ -43,6 +43,7 @@ import ir.familyrose.app.FamilyRoseApp
 import ir.familyrose.app.service.AdhanAudioPlayer
 import ir.familyrose.app.service.AdhanPlaybackService
 import ir.familyrose.app.service.CalendarStatusService
+import ir.familyrose.app.studio.ui.StudioDialog
 import ir.familyrose.app.util.PersianDateUtil
 import kotlinx.coroutines.launch
 
@@ -139,6 +140,7 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
     var isOnline by remember { mutableStateOf(checkOnline(context)) }
     var showSettings by remember { mutableStateOf(false) }
     var showThemeStudio by remember { mutableStateOf(false) }
+    var show3DStudio by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showReligiousDues by remember { mutableStateOf(false) }
     var activeGreeting by remember { mutableStateOf<GreetingCardData?>(null) }
@@ -348,6 +350,9 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
                             tint = if (isOnline) palette.green else palette.amber,
                             modifier = Modifier.size(17.dp)
                         )
+                        IconButton(onClick = { show3DStudio = true }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = "استودیو سه‌بعدی", tint = palette.accent, modifier = Modifier.size(18.dp))
+                        }
                         IconButton(onClick = { showThemeStudio = true }, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Rounded.Palette, contentDescription = "تم", tint = palette.secondary, modifier = Modifier.size(18.dp))
                         }
@@ -447,6 +452,7 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
             weatherApi = repo.weatherApi,
             onSelectCity = { city -> scope.launch { repo.selectCity(city) } },
             onOpenThemeStudio = { showThemeStudio = true },
+            onOpen3DStudio = { show3DStudio = true },
             onOpenAccount = { showAccount = true },
             onDismiss = { showSettings = false }
         )
@@ -456,7 +462,16 @@ private fun FamilyRoseRootScreen(app: FamilyRoseApp, requestedTab: Int) {
         ThemeStudioDialog(
             session = session,
             sessionPrefs = app.sessionPrefs,
+            onOpen3DStudio = { showThemeStudio = false; show3DStudio = true },
             onDismiss = { showThemeStudio = false }
+        )
+    }
+
+    if (show3DStudio) {
+        StudioDialog(
+            session = session,
+            sessionPrefs = app.sessionPrefs,
+            onDismiss = { show3DStudio = false }
         )
     }
 

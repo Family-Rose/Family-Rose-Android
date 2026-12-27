@@ -35,6 +35,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import ir.familyrose.app.FamilyRoseApp
 import ir.familyrose.app.R
+import ir.familyrose.app.studio.model.StudioConfigCodec
 import ir.familyrose.app.ui.MainActivity
 import ir.familyrose.app.util.DailyPrayerTimes
 import ir.familyrose.app.util.PersianDateUtil
@@ -59,6 +60,12 @@ class FamilyRoseWidget : GlanceAppWidget() {
         }
 
         val weatherText = if (session.weatherTemp.isNotBlank()) "${session.cityNameFa} ${session.weatherTemp}" else session.cityNameFa
+        val studioCfg = StudioConfigCodec.decode(session.studioSceneJson)
+        val accentColor = if (studioCfg.studioEnabled && studioCfg.syncAppTheme) {
+            runCatching { Color(android.graphics.Color.parseColor(studioCfg.seedHex)) }.getOrDefault(Color(0xFFE295A4))
+        } else {
+            Color(0xFFE295A4)
+        }
 
         provideContent {
             Column(
@@ -80,7 +87,7 @@ class FamilyRoseWidget : GlanceAppWidget() {
                         )
                         Text(
                             text = "${triple.hijri.formattedShort()} • $weatherText",
-                            style = TextStyle(color = ColorProvider(Color(0xFFE295A4)), fontSize = 11.sp)
+                            style = TextStyle(color = ColorProvider(accentColor), fontSize = 11.sp)
                         )
                     }
                     Box(

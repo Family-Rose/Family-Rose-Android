@@ -47,6 +47,7 @@ fun SettingsDialog(
     weatherApi: WeatherApi,
     onSelectCity: (CityInfo) -> Unit,
     onOpenThemeStudio: () -> Unit,
+    onOpen3DStudio: () -> Unit = {},
     onOpenAccount: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -115,6 +116,15 @@ fun SettingsDialog(
                         Spacer(Modifier.width(4.dp))
                         Text("تم و نوار اعلان", fontSize = 11.sp, color = palette.text)
                     }
+                }
+                Button(
+                    onClick = { onDismiss(); onOpen3DStudio() },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFF090D1B), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("استودیو سه‌بعدی UI و والپیپر زنده", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF090D1B))
                 }
 
                 HorizontalDivider(color = palette.border)

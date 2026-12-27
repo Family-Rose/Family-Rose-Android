@@ -118,6 +118,19 @@
             android:enabled="true"
             android:exported="false" />
 
+        <service
+            android:name=".studio.engine.FamilyRoseWallpaperService"
+            android:exported="true"
+            android:label="والپیپر سه‌بعدی Family Rose"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/family_rose_wallpaper" />
+        </service>
+
         <receiver
             android:name=".widget.FamilyRoseWidgetReceiver"
             android:exported="true">

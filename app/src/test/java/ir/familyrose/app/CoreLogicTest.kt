@@ -1,5 +1,7 @@
 package ir.familyrose.app
 
+import ir.familyrose.app.studio.model.StudioConfigCodec
+import ir.familyrose.app.studio.model.StudioPresets
 import ir.familyrose.app.util.PersianDateUtil
 import ir.familyrose.app.util.PrayerTimeCalculator
 import ir.familyrose.app.util.ReligiousDuesUtil
@@ -73,5 +75,28 @@ class CoreLogicTest {
         // Manual offset applies cleanly
         assertEquals(15, PersianDateUtil.toHijriDate(today, offsetDays = -1).day)
         assertEquals(17, PersianDateUtil.toHijriDate(today, offsetDays = 1).day)
+    }
+
+    @Test
+    fun studioConfigShareRoundTripAndClampingWork() {
+        val sample = StudioPresets.byId("emerald_dome").copy(
+            studioEnabled = true,
+            clockMode = "always",
+            clockStyle = "vertical_split",
+            depthIntensity = 0.88f
+        )
+        val exported = StudioConfigCodec.exportShareText(sample)
+        assertTrue(exported.startsWith("FRTHEME:"))
+        val imported = StudioConfigCodec.importShareText(exported).getOrThrow()
+        assertEquals("emerald_dome", imported.presetId)
+        assertEquals("always", imported.clockMode)
+        assertEquals("vertical_split", imported.clockStyle)
+
+        // Out-of-range values from external share text are clamped safely
+        val wild = StudioConfigCodec.importShareText("""FRTHEME:{"depthIntensity":9.5,"animSpeed":-2,"clockScale":5.0,"clockVerticalBias":0.01}""").getOrThrow()
+        assertEquals(1.0f, wild.depthIntensity, 0.001f)
+        assertEquals(0.0f, wild.animSpeed, 0.001f)
+        assertEquals(1.35f, wild.clockScale, 0.001f)
+        assertEquals(0.16f, wild.clockVerticalBias, 0.001f)
     }
 }

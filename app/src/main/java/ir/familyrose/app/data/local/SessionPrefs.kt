@@ -72,7 +72,9 @@ data class UserSession(
     val studyBreakMinutes: Int = 5,
     val studyTodayMinutes: Int = 0,
     val studyTodayDate: String = "",
-    val savedMixesJson: String = "[]"
+    val savedMixesJson: String = "[]",
+    // 3D UI & Wallpaper Studio (opt-in, completely reversible)
+    val studioSceneJson: String = ""
 ) {
     val isLoggedIn: Boolean get() = !accessToken.isNullOrBlank()
     val hasFamily: Boolean get() = !accessToken.isNullOrBlank() && !familyId.isNullOrBlank()
@@ -161,7 +163,8 @@ class SessionPrefs(context: Context) {
             studyBreakMinutes = prefs.getInt("study_break_min", 5),
             studyTodayMinutes = prefs.getInt("study_today_min", 0),
             studyTodayDate = prefs.getString("study_today_date", "") ?: "",
-            savedMixesJson = prefs.getString("saved_mixes_json", "[]") ?: "[]"
+            savedMixesJson = prefs.getString("saved_mixes_json", "[]") ?: "[]",
+            studioSceneJson = prefs.getString("studio_scene_json", "") ?: ""
         )
     }
 
@@ -403,6 +406,22 @@ class SessionPrefs(context: Context) {
 
     fun setSavedMixesJson(jsonStr: String) {
         prefs.edit().putString("saved_mixes_json", jsonStr).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun setStudioSceneJson(jsonStr: String) {
+        prefs.edit().putString("studio_scene_json", jsonStr).apply()
+        _sessionFlow.value = readSession()
+    }
+
+    fun revertStudioToDefaultTheme() {
+        prefs.edit()
+            .putString("custom_accent_hex", "")
+            .putString("theme_preset", "liquid_glass")
+            .putString("notif_theme", "dynamic")
+            .putFloat("glass_intensity", 0.72f)
+            .putBoolean("animate_bg", true)
+            .apply()
         _sessionFlow.value = readSession()
     }
 

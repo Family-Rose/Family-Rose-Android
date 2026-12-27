@@ -30,6 +30,7 @@ import ir.familyrose.app.util.PersianDateUtil
 fun ThemeStudioDialog(
     session: UserSession,
     sessionPrefs: SessionPrefs,
+    onOpen3DStudio: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -52,6 +53,18 @@ fun ThemeStudioDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // Shortcut to full interactive 3D UI & Wallpaper Studio
+                Button(
+                    onClick = onOpen3DStudio,
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color(0xFF090D1B), modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("باز کردن استودیو سه‌بعدی والپیپر و ساعت", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF090D1B))
+                }
+
                 // Theme Presets
                 Text("تم اصلی اپ", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = palette.text)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
