@@ -36,6 +36,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ir.familyrose.app.data.local.SessionPrefs
 import ir.familyrose.app.data.local.UserSession
+import ir.familyrose.app.launcher.RoseLauncherActivity
+import ir.familyrose.app.launcher.ui.openHomeSettings
 import ir.familyrose.app.service.CalendarStatusService
 import ir.familyrose.app.studio.engine.FamilyRoseWallpaperService
 import ir.familyrose.app.studio.engine.ScenePaletteEngine
@@ -630,6 +632,28 @@ private fun SyncAndShareControls(
         Icon(Icons.Rounded.Sync, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
         Text("همگام‌سازی رنگ کل اپ، اعلان و ویجت", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+    }
+
+    val ctx = LocalContext.current
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = {
+                runCatching { ctx.startActivity(Intent(ctx, RoseLauncherActivity::class.java)) }
+            },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.Layers, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("پیش‌نمایش لانچر ۳D", fontSize = 11.sp, color = palette.text)
+        }
+        OutlinedButton(
+            onClick = { openHomeSettings(ctx) },
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(Icons.Rounded.Home, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("تنظیم Home App", fontSize = 11.sp, color = accent)
+        }
     }
 
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

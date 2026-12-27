@@ -1,5 +1,8 @@
 package ir.familyrose.app
 
+import ir.familyrose.app.launcher.model.LauncherConfig
+import ir.familyrose.app.launcher.model.LauncherLayoutMode
+import ir.familyrose.app.launcher.model.LauncherScrollAxis
 import ir.familyrose.app.studio.model.StudioConfigCodec
 import ir.familyrose.app.studio.model.StudioPresets
 import ir.familyrose.app.util.PersianDateUtil
@@ -98,5 +101,18 @@ class CoreLogicTest {
         assertEquals(0.0f, wild.animSpeed, 0.001f)
         assertEquals(1.35f, wild.clockScale, 0.001f)
         assertEquals(0.16f, wild.clockVerticalBias, 0.001f)
+    }
+
+    @Test
+    fun launcherModesAndScrollAxesResolveSafely() {
+        assertEquals(LauncherLayoutMode.STACKED_CARDS, LauncherLayoutMode.byId("unknown"))
+        assertEquals(LauncherLayoutMode.MINIMAL_RAIL, LauncherLayoutMode.byId("minimal_rail"))
+        assertEquals(LauncherLayoutMode.ORBITAL_CANVAS, LauncherLayoutMode.byId("orbital_canvas"))
+        assertEquals(LauncherScrollAxis.VERTICAL, LauncherScrollAxis.byId(null))
+        assertEquals(LauncherScrollAxis.HORIZONTAL, LauncherScrollAxis.byId("horizontal"))
+
+        val defaultCfg = LauncherConfig()
+        assertEquals(LauncherLayoutMode.STACKED_CARDS, defaultCfg.layoutModeEnum())
+        assertEquals(LauncherScrollAxis.VERTICAL, defaultCfg.scrollAxisEnum())
     }
 }
